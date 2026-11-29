@@ -5,19 +5,21 @@ pub mod beatmap;
 pub mod lightshow;
 pub mod paths;
 
-use std::fmt::Debug;
+use std::fmt::{Debug, Formatter};
 
 use beatmap_core_proc::hex;
 use bs_mapping_data::BpmRegion;
 use beatmap::{Arc, BombNote, ChainNote, ColorNote, Obstacle};
-use glam::{Vec3, Vec4, FloatExt, UVec4};
+use glam::{Vec3, Vec4, FloatExt, UVec4, Mat4};
 use tracks_rs::prelude::*;
 
 use tracks_rs::animation::timeline_coroutine_manager::TimelineCoroutineManager;
-use tracks_rs::animation::tracks_holder::TracksHolder;
+use tracks_rs::animation::tracks_holder::{TrackKey, TracksHolder};
 
 pub use tracks_rs;
 pub use beatmap_core_proc as proc;
+use crate::beatmap::TrackList;
+use crate::paths::{Now, Path, Point, TimeSpan, Timed};
 
 pub struct BeatmapController<ObjectSource> {
     pub runtime_data: RuntimeData,
@@ -26,6 +28,17 @@ pub struct BeatmapController<ObjectSource> {
     pub obstacles: Vec<Obstacle<ObjectSource>>,
     pub chain_notes: Vec<ChainNote<ObjectSource>>,
     pub arcs: Vec<Arc<ObjectSource>>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TrackParentPoint {
+    pub parent: Option<TrackKey>,
+}
+timed!(point TrackParentPoint: Option<TrackKey>);
+impl Point for TrackParentPoint {
+    fn interpolate(&self, _next: &Self, _span: TimeSpan, _runtime_data: &RuntimeData) -> Self::State {
+        self.parent
+    }
 }
 
 #[derive(Clone)]
@@ -40,6 +53,21 @@ pub struct RuntimeData {
     pub base_provider_context: BaseProviderContext,
     pub timeline_coroutine_manager: TimelineCoroutineManager,
     pub tracks_holder: TracksHolder,
+    pub track_parents: ahash::HashMap<TrackKey, Path<Timed<TrackParentPoint>>>
+}
+impl std::fmt::Debug for RuntimeData {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeData")
+            .field("njs", &self.njs)
+            .field("spawn_offset", &self.spawn_offset)
+            .field("bpm", &self.bpm)
+            .field("color_scheme", &self.color_scheme)
+            .field("bpm_regions", &self.bpm_regions)
+            .field("tracks_holder", &self.tracks_holder)
+            .field("track_parents", &self.track_parents)
+            .finish_non_exhaustive()
+
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,6 +97,7 @@ impl RuntimeData {
             base_provider_context: BaseProviderContext::default(),
             timeline_coroutine_manager: TimelineCoroutineManager::new(),
             tracks_holder: TracksHolder::new(),
+            track_parents: Default::default(),
         }
     }
 
@@ -170,6 +199,30 @@ impl RuntimeData {
         let delta_s = delta_b / bps;
         delta_s * self.njs
     }
+
+    pub fn get_parent_track_matrix(&self, now: Now, lifetime: f32, this_id: TrackKey) -> Option<Mat4> {
+        let parent_path = self.track_parents.get(&this_id)?;
+        let parent_id = parent_path.animate(now, &self)?;
+        let mut m = self.get_parent_track_matrix(now, lifetime, parent_id).unwrap_or_default();
+        let parent_track = self.tracks_holder.get_track(parent_id)?;
+        let track = TrackList::from_tracks(vec![parent_track]);
+
+        if let Some(pos) = track.get_position(lifetime, &self.base_provider_context) {
+            m *= Mat4::from_translation(pos);
+        }
+        if let Some(rotation) = track.get_rotation(lifetime, &self.base_provider_context) {
+            m *= Mat4::from_quat(rotation);
+        }
+        if let Some(local_rotation) = track.get_local_rotation(lifetime, &self.base_provider_context) {
+            m *= Mat4::from_quat(local_rotation);
+        }
+        if let Some(scale) = track.get_scale(lifetime, &self.base_provider_context) {
+            m *= Mat4::from_scale(scale);
+        }
+
+        Some(m)
+    }
+
 }
 
 pub const HEAD_POS: Vec3 = Vec3::new(0., 1.62, 0.);

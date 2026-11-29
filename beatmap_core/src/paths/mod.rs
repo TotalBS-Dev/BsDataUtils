@@ -8,6 +8,7 @@ use crate::RuntimeData;
 use glam::FloatExt;
 use std::borrow::Cow;
 use std::cell::OnceCell;
+use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 use std::ops::{Bound, Range, RangeBounds};
@@ -45,7 +46,6 @@ pub enum ShiftError {
 pub(crate) fn animate_timed<T: Timeable<Data: Point>>(
     default: &T,
     data: &[T],
-    last_beat: f32,
     now: Now,
     rt: &RuntimeData,
 ) -> <T::Data as TimedData>::State {
@@ -60,7 +60,7 @@ pub(crate) fn animate_timed<T: Timeable<Data: Point>>(
     let b = match data.get(i) {
         Some(p) => p,
         None => {
-            extended = T::new(a.data().extend(a.beat(), last_beat, rt), last_beat);
+            extended = T::new(a.data().extend(a.beat(), now.beat + 1., rt), now.beat + 1.);
             &extended
         }
     };
@@ -134,7 +134,7 @@ fn resolve_range(r: impl RangeBounds<usize>, len: usize) -> Option<Range<usize>>
 // Traits
 /// Represents an Animator over data.
 pub trait Animator<T: Timeable> {
-    fn animate(default: &T, path: &[T], last_beat: f32, now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State;
+    fn animate(default: &T, path: &[T], now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State;
 }
 
 /// Represents a type that sits at a point in time.
@@ -240,7 +240,7 @@ pub trait Timeable: PrivateTimeable<Self::Data> {
 /// Represents a type where changing one element's data requires the next element to
 /// recompute its own internal state.
 pub trait CascadingUpdate: TimedData {
-    type CascadeReferenceData: ?Sized;
+    type CascadeReferenceData: ?Sized + Debug;
     fn cascade(&mut self, beat: f32, previous: &Self, previous_beat: f32, data: &Self::CascadeReferenceData);
 }
 
@@ -280,15 +280,18 @@ pub struct Now {
 
 /// Animator for points.
 /// Directly interpolates between 2 points to determine the output state.
+#[derive(Debug)]
 pub struct PointAnimator<P: Point>(PhantomData<P>);
 
 /// Animator for events.
 /// First queries points from 2 target events, and then defers to PointAnimator.
+#[derive(Debug)]
 pub struct EventAnimator<E: Event>(PhantomData<E>);
 
 /// Represents a piece of data at a given time,
 /// but doesn't guarantee that a Vec<UnorderedTimed<D>>
 /// is always in chronological order.
+#[derive(Debug)]
 pub struct UnorderedTimed<D: TimedData> {
     pub data: D,
     pub beat: f32,
@@ -296,6 +299,7 @@ pub struct UnorderedTimed<D: TimedData> {
 
 /// Represents a piece of data at a given time.
 /// Usable with both Points and Events.
+#[derive(Clone, Debug)]
 pub struct Timed<D: TimedData> {
     pub data: D,
     beat: f32,
@@ -304,6 +308,7 @@ pub struct Timed<D: TimedData> {
 /// Represents a piece of data at a given time.
 /// Only usable with Events, and caches the points from get_points
 /// to avoid repeated calculations.
+#[derive(Clone, Debug)]
 pub struct CacheableTimed<E: Event> {
     data: E,
     beat: f32,
@@ -316,8 +321,10 @@ pub struct CacheableTimed<E: Event> {
 /// Marker type that indicates that a Path/PathSet
 /// will need to do cascading updates whenever data
 /// is modified.
+#[derive(Debug)]
 pub struct Cascade<T: Timeable>(PhantomData<fn() -> T>);
 
+#[derive(Debug)]
 pub struct CascadeMutGuard<'c, T: 'c + Timeable<Data: CascadingUpdate>> {
     path: &'c mut [T],
     index: usize,
@@ -328,6 +335,7 @@ pub struct CascadeMutGuard<'c, T: 'c + Timeable<Data: CascadingUpdate>> {
 /// A mutable view over part of a path that keeps beat ordering intact.
 /// Only the root view (created by `slice_mut`) cascades, on drop and from index 0.
 /// Sub-slices made with `slice` don't cascade, since the root outlives them.
+#[derive(Debug)]
 pub struct TimedSliceMut<'d, C: Cascader> {
     /// The entire list. The active elements are `full[range]`.
     full: &'d mut [C::Timeable],
@@ -362,6 +370,7 @@ pub struct TimedSliceMut<'d, C: Cascader> {
 ///
 /// cacheable (for events only) means an event's points will
 /// only recompute when the event is modified.
+#[derive(Clone, Debug)]
 pub struct Path<C: Cascader> {
     data: Vec<C::Timeable>,
     /// Holds a cached default element for interpolating when the data list
@@ -375,6 +384,7 @@ pub struct Path<C: Cascader> {
 /// Holds a set of animation paths.
 ///
 /// See Path<C> for more detail.
+#[derive(Clone, Debug)]
 pub struct PathSet<C: Cascader> {
     paths: Vec<Vec<C::Timeable>>,
     /// Holds a cached default element for interpolating when the data list
@@ -385,6 +395,7 @@ pub struct PathSet<C: Cascader> {
     last_beat: f32,
 }
 
+#[derive(Clone, Debug)]
 /// Path builder for adding data elements quickly,
 /// and sorting at finalization time.
 pub struct UninitializedPath<C: Cascader> {
@@ -392,6 +403,7 @@ pub struct UninitializedPath<C: Cascader> {
     last_beat: f32,
 }
 
+#[derive(Clone, Debug)]
 /// PathSet builder for adding data elements quickly,
 /// and sorting at finalization time.
 pub struct UninitializedPathSet<C: Cascader> {
@@ -467,13 +479,13 @@ impl<'d, P: Point> Point for Cow<'d, P> {
 }
 
 impl<T: Timeable<Data: Point>> Animator<T> for PointAnimator<T::Data> {
-    fn animate(default: &T, data: &[T], last_beat: f32, now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State {
-        animate_timed(default, data, last_beat, now, rt)
+    fn animate(default: &T, data: &[T], now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State {
+        animate_timed(default, data, now, rt)
     }
 }
 
 impl<T: Timeable<Data: Event>> Animator<T> for EventAnimator<T::Data> {
-    fn animate(default: &T, data: &[T], last_beat: f32, now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State {
+    fn animate(default: &T, data: &[T], now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State {
         let i = data.partition_point(|e| e.beat() <= now.beat);
 
         let a = match i.checked_sub(2) {
@@ -488,7 +500,7 @@ impl<T: Timeable<Data: Event>> Animator<T> for EventAnimator<T::Data> {
             // Empty event list
             (None, None) => {
                 let default_point = Timed::new(default_point, 0.);
-                animate_timed(&default_point, &[], last_beat, now, rt)
+                animate_timed(&default_point, &[], now, rt)
             }
             // first or last event, `a` is default when first event,
             // and the previous event when last
@@ -499,7 +511,7 @@ impl<T: Timeable<Data: Event>> Animator<T> for EventAnimator<T::Data> {
                     .into_iter()
                     .map(|(beat, data)| Timed::new(data, beat))
                     .collect();
-                animate_timed(&default_point, points.as_slice(), last_beat, now, rt)
+                animate_timed(&default_point, points.as_slice(), now, rt)
             }
             // between 2 events
             (Some(b), Some(c)) => {
@@ -539,7 +551,7 @@ impl<T: Timeable<Data: Event>> Animator<T> for EventAnimator<T::Data> {
                     .map(|(beat, data)| Timed::new(data, beat))
                     .collect();
 
-                animate_timed(&default_point, points.as_slice(), last_beat, now, rt)
+                animate_timed(&default_point, points.as_slice(), now, rt)
             }
         }
     }
@@ -907,7 +919,6 @@ impl<C: Cascader> Path<C> {
         <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
             &self.default,
             &self.data,
-            self.last_beat,
             now,
             rt,
         )
@@ -1018,7 +1029,6 @@ impl<C: Cascader> PathSet<C> {
             <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
                 &self.default,
                 path,
-                self.last_beat,
                 now,
                 rt,
             ),
@@ -1041,7 +1051,6 @@ impl<C: Cascader> PathSet<C> {
                 Some(path) => <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
                     &self.default,
                     path,
-                    self.last_beat,
                     now,
                     rt,
                 ),
@@ -1071,7 +1080,6 @@ impl<C: Cascader> PathSet<C> {
             let state = <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
                 &self.default,
                 path,
-                self.last_beat,
                 now,
                 rt,
             );

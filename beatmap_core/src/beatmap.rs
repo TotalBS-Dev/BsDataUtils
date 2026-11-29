@@ -1,6 +1,6 @@
 use crate::math::HitBox;
 use crate::spline::BezierCurve;
-use crate::{ColorScheme, HEAD_POS, RuntimeData};
+use crate::{ColorScheme, RuntimeData, HEAD_POS};
 use beatmap_core_proc::hex;
 use bs_mapping_data::easing::Easing;
 use bs_mapping_data::{Color, CutDirection};
@@ -13,6 +13,7 @@ use tracks_rs::animation::tracks_holder::{TrackKey, TracksHolder};
 use tracks_rs::base_value::BaseValue;
 use tracks_rs::prelude::BaseProviderContext;
 use bs_mapping_data::custom_data::{OptVec2, OptVec3};
+use crate::paths::Now;
 
 pub trait CutDirectionExt {
     fn angle_degrees(&self) -> f32;
@@ -124,6 +125,12 @@ macro_rules! read_track {
 }
 
 impl<'t> TrackList<'t> {
+    pub fn from_tracks(tracks: Vec<&'t Track>) -> Self {
+        Self {
+            tracks,
+            animation: None,
+        }
+    }
     pub fn from_track_keys(keys: &[TrackKey], tracks_holder: &'t TracksHolder, animation: Option<&'t PathPropertiesMap>) -> TrackList<'t> {
         Self {
             tracks: keys
@@ -231,7 +238,7 @@ pub trait GameObject<ObjectSource> {
     fn animate_simple(
         &self,
         mut m: Mat4,
-        beat: f32,
+        now: Now,
         beats_before: u16,
         visible_beat_count: u8,
         beat_spacing: f32,
@@ -243,7 +250,7 @@ pub trait GameObject<ObjectSource> {
         let s = b - post;
         let d = b + self.duration() + pre;
 
-        if (s..d).contains(&beat) {
+        if (s..d).contains(&now.beat) {
 
             let dur = self.duration();
             let (_, jd) = data.jumps(self.custom_njs_offset());
@@ -255,7 +262,7 @@ pub trait GameObject<ObjectSource> {
             let dur_seconds = data.beat_to_seconds(b + dur) - object_time;
             let s_time = object_time - reaction_time;
             let d_time = object_time + dur_seconds + reaction_time;
-            let normal_time = f32::inverse_lerp(data.seconds_to_beat(s_time), data.seconds_to_beat(d_time), beat).clamp(0., 1.);
+            let normal_time = f32::inverse_lerp(data.seconds_to_beat(s_time), data.seconds_to_beat(d_time), now.beat).clamp(0., 1.);
 
             let gp = self.grid_pos();
 
@@ -263,7 +270,7 @@ pub trait GameObject<ObjectSource> {
 
             m *= Mat4::from_quat(self.lane_rotation());
 
-            m *= Mat4::from_translation(gp.extend((b - beat) * beat_spacing));
+            m *= Mat4::from_translation(gp.extend((b - now.beat) * beat_spacing));
             m *= Mat4::from_quat(self.get_orientation());
 
             #[cfg(feature = "beatcraft_worldspace")]
@@ -280,8 +287,7 @@ pub trait GameObject<ObjectSource> {
     fn animate_complex(
         &self,
         mut m: Mat4,
-        beat: f32,
-        second: f32,
+        now: Now,
         data: &RuntimeData,
     ) -> Option<(Mat4, f32)> {
         fn spawn_parabola(
@@ -330,7 +336,7 @@ pub trait GameObject<ObjectSource> {
         let s_ext = data.seconds_to_beat(pre_roll_start_time);
         let d_ext = data.seconds_to_beat(post_roll_end_time);
 
-        if !(s_ext..d_ext).contains(&beat) {
+        if !(s_ext..d_ext).contains(&now.beat) {
             return None;
         }
 
@@ -338,10 +344,18 @@ pub trait GameObject<ObjectSource> {
 
         let s_time_beat = data.seconds_to_beat(s_time);
         let d_time_beat = data.seconds_to_beat(d_time);
-        let normal_time = f32::inverse_lerp(s_time_beat, d_time_beat, beat).clamp(0., 1.);
-        let normal_time = tracks.get_time().unwrap_or(normal_time);
-        if !normal_time.is_finite() {
-            eprintln!("erroneous time value: {normal_time} ({s_time_beat}..{d_time_beat} : {beat}) ({s_time}..{d_time})")
+        let raw_normal_time = f32::inverse_lerp(s_time_beat, d_time_beat, now.beat).clamp(0., 1.);
+        if !raw_normal_time.is_finite() {
+            eprintln!("erroneous time value: {raw_normal_time} ({s_time_beat}..{d_time_beat} : {}) ({s_time}..{d_time})", now.beat)
+        }
+        let normal_time = tracks.get_time().unwrap_or(raw_normal_time);
+
+
+        for t in self.tracks() {
+            if let Some(parent_mat) = data.get_parent_track_matrix(now, normal_time, *t) {
+                println!("track has parent");
+                m *= parent_mat;
+            }
         }
 
         let mut gp = self.grid_pos();
@@ -350,17 +364,17 @@ pub trait GameObject<ObjectSource> {
         let z_at_spawn = half_jump_distance;
         let z_at_despawn = (object_time - d_time) * njs;
 
-        let in_pre_roll = second < s_time;
-        let in_post_roll = second > d_time;
+        let in_pre_roll = now.second < s_time;
+        let in_post_roll = now.second > d_time;
 
         let z = if in_pre_roll {
-            let p = f32::inverse_lerp(pre_roll_start_time, s_time, second).clamp(0., 1.);
+            let p = f32::inverse_lerp(pre_roll_start_time, s_time, now.second).clamp(0., 1.);
             f32::lerp(JUMP_FAR_Z, z_at_spawn, p)
         } else if in_post_roll {
-            let p = f32::inverse_lerp(d_time, post_roll_end_time, second).clamp(0., 1.);
+            let p = f32::inverse_lerp(d_time, post_roll_end_time, now.second).clamp(0., 1.);
             f32::lerp(z_at_despawn, -JUMP_FAR_Z - self.physical_length(), p)
         } else {
-            (object_time - second) * njs
+            (object_time - now.second) * njs
         };
 
         let start_y = -0.3;
@@ -387,17 +401,15 @@ pub trait GameObject<ObjectSource> {
         if let Some(val) = tracks.get_definite_position(normal_time, &data.base_provider_context) {
             jump_vec *= Vec3::new(1., 1., 0.);
             jump_vec += val;
-        } else {
-            if let Some(val) = tracks.get_position(normal_time, &data.base_provider_context) {
-                jump_vec += val;
-            }
-            if let Some(val) = tracks.get_offset_position(normal_time, &data.base_provider_context) {
-                jump_vec += val;
-            }
-
-            if let Some(val) = tracks.get_local_position(normal_time, &data.base_provider_context) {
-                jump_vec += val * 0.6;
-            }
+        }
+        if let Some(val) = tracks.get_position(normal_time, &data.base_provider_context) {
+            jump_vec += val;
+        }
+        if let Some(val) = tracks.get_offset_position(normal_time, &data.base_provider_context) {
+            jump_vec += val;
+        }
+        if let Some(val) = tracks.get_local_position(normal_time, &data.base_provider_context) {
+            jump_vec += val * 0.6;
         }
 
 
@@ -407,7 +419,7 @@ pub trait GameObject<ObjectSource> {
         m *= Mat4::from_translation(Vec3::new(0., 0.8, 1.));
         m *= jump_mat;
 
-        let jump_progress = (object_time - second) / -reaction_time + 1.0;
+        let jump_progress = (object_time - now.second) / -reaction_time + 1.0;
 
         let base_rot = if jump_progress <= 0. {
             self.spawn_orientation()
@@ -550,7 +562,8 @@ pub struct CustomData {
 }
 impl std::fmt::Debug for CustomData {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "CustomData {{ ... }}")
+        f.debug_struct("CustomData")
+            .finish_non_exhaustive()
     }
 }
 
