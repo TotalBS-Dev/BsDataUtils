@@ -382,7 +382,7 @@ pub struct LightColorEventBoxV3 {
     pub brightness_distribution_affects_first: bool,
     #[serde(rename = "i")]
     #[serde(with = "easing_as_i8")]
-    #[serde(skip_serializing_if = "Easing::is_default")]
+    #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub brightness_distribution_easing: Easing,
     #[serde(rename = "e")]
     pub events: Vec<LightColorEventV3>,
@@ -431,7 +431,7 @@ pub struct LightRotationEventBoxV3 {
     pub rotation_distribution_affects_first: bool,
     #[serde(rename = "i")]
     #[serde(with = "easing_as_i8")]
-    #[serde(skip_serializing_if = "Easing::is_default")]
+    #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub rotation_distribution_easing: Easing,
     #[serde(rename = "a")]
     pub axis: EventAxis,
@@ -483,7 +483,7 @@ pub struct LightTranslationEventBoxV3 {
     pub gap_distribution_affects_first: bool,
     #[serde(rename = "i")]
     #[serde(with = "easing_as_i8")]
-    #[serde(skip_serializing_if = "Easing::is_default")]
+    #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub gap_distribution_easing: Easing,
     #[serde(rename = "a")]
     pub axis: EventAxis,

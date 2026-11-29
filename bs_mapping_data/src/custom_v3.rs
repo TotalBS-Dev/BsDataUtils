@@ -1,8 +1,7 @@
-use std::collections::HashMap;
 use crate::vec_or_string;
 use std::ops::{Deref, DerefMut, Not};
 use serde::{Deserialize, Serialize};
-use crate::animation_v3::AnimationV3;
+use crate::animation_v3::{AnimationV3, CustomEventV3};
 use crate::custom_data::{ColorVec4, OptVec2, OptVec3, RotationVec3};
 
 
@@ -16,8 +15,8 @@ pub struct BeatmapFileCustomDataV3 {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_definitions: Option<ahash::HashMap<String, serde_json::Value>>,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom_events: Option<Vec<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom_events: Vec<CustomEventV3>,
 
     #[serde(flatten)]
     pub extra: Option<serde_json::Map<String, serde_json::Value>>,

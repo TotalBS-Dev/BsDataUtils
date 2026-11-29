@@ -3,7 +3,7 @@ pub mod spline;
 pub mod math;
 pub mod beatmap;
 pub mod lightshow;
-pub mod tracks;
+pub mod paths;
 
 use std::fmt::Debug;
 

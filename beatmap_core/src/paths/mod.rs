@@ -1,8 +1,6 @@
-//! This is my mini-implementation of tracks.
-//! Note that a track point in this is NOT an event, but a state.
-//! This means that loading from a file requires a bit of load time
-//! to convert from beat saber/mod events to track points,
-//! but this makes editing and playback much easier.
+//! Stateless animation system,
+//! based on tracks, but generalized for use
+//! with light shows as well
 
 pub mod points;
 
@@ -18,15 +16,15 @@ use tiny_vec::TinyVec;
 // Errors
 #[derive(thiserror::Error, Debug)]
 #[error("insertion beat {got} is out of bounds 0..={bound}")]
-pub struct TrackInsertionError {
+pub struct PathInsertionError {
     pub bound: f32,
     pub got: f32,
 }
 
 #[derive(thiserror::Error, Debug)]
-pub enum TrackSetInsertionError {
+pub enum PathSetInsertionError {
     #[error(transparent)]
-    OutOfBounds(#[from] TrackInsertionError),
+    OutOfBounds(#[from] PathInsertionError),
     #[error("invalid object id: {id} expected 0..{max}")]
     InvalidId { max: usize, id: usize },
 }
@@ -95,13 +93,13 @@ fn clip_vec<T: Timeable>(data: &mut Vec<T>, last_beat: f32) {
     }
 }
 
-/// Handles insertion logic for both Track and TrackSet
-fn track_insert<T: Timeable>(
+/// Handles insertion logic for both Path and PathSet
+fn path_insert<T: Timeable>(
     list: &mut Vec<T>,
     last_beat: f32,
     beat: f32,
     data: T::Data,
-) -> Result<usize, TrackInsertionError> {
+) -> Result<usize, PathInsertionError> {
     if (0f32..=last_beat).contains(&beat) {
         let i = list.partition_point(|p| p.beat() <= beat);
 
@@ -110,7 +108,7 @@ fn track_insert<T: Timeable>(
 
         Ok(i)
     } else {
-        Err(TrackInsertionError {
+        Err(PathInsertionError {
             bound: last_beat,
             got: beat,
         })
@@ -136,7 +134,7 @@ fn resolve_range(r: impl RangeBounds<usize>, len: usize) -> Option<Range<usize>>
 // Traits
 /// Represents an Animator over data.
 pub trait Animator<T: Timeable> {
-    fn animate(default: &T, track: &[T], last_beat: f32, now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State;
+    fn animate(default: &T, path: &[T], last_beat: f32, now: Now, rt: &RuntimeData) -> <T::Data as TimedData>::State;
 }
 
 /// Represents a type that sits at a point in time.
@@ -185,7 +183,7 @@ pub trait Event: TimedData {
     type Point: Point + TimedData<State = Self::State>;
 
     /// Return all points that this event turns into.
-    /// Track<E: Event> handles trimming so that points from
+    /// Path<E: Event> handles trimming so that points from
     /// this event don't appear after the next event's points
     /// the returned points are assumed to be sorted, and is not checked.
     fn get_points<'e, T: Timeable<Data = Self>>(
@@ -246,7 +244,7 @@ pub trait CascadingUpdate: TimedData {
     fn cascade(&mut self, beat: f32, previous: &Self, previous_beat: f32, data: &Self::CascadeReferenceData);
 }
 
-/// Indicates the cascading behavior of a Track/TrackSet.
+/// Indicates the cascading behavior of a Path/PathSet.
 /// The Timed and CacheableTimed types implement this
 /// so that you can provide them directly without needing
 /// a dummy wrapper.
@@ -315,19 +313,19 @@ pub struct CacheableTimed<E: Event> {
     cache: OnceCell<Box<[(f32, E::Point)]>>,
 }
 
-/// Marker type that indicates that a Track/TrackSet
+/// Marker type that indicates that a Path/PathSet
 /// will need to do cascading updates whenever data
 /// is modified.
 pub struct Cascade<T: Timeable>(PhantomData<fn() -> T>);
 
 pub struct CascadeMutGuard<'c, T: 'c + Timeable<Data: CascadingUpdate>> {
-    track: &'c mut [T],
+    path: &'c mut [T],
     index: usize,
     dirty: bool,
     data: &'c <T::Data as CascadingUpdate>::CascadeReferenceData,
 }
 
-/// A mutable view over part of a track that keeps beat ordering intact.
+/// A mutable view over part of a path that keeps beat ordering intact.
 /// Only the root view (created by `slice_mut`) cascades, on drop and from index 0.
 /// Sub-slices made with `slice` don't cascade, since the root outlives them.
 pub struct TimedSliceMut<'d, C: Cascader> {
@@ -342,12 +340,12 @@ pub struct TimedSliceMut<'d, C: Cascader> {
     cascade_data: &'d C::CascadeReferenceData,
 }
 
-/// Holds a single animation track.
+/// Holds a single animation path.
 ///
 /// Points are looked up by a binary search which is the fastest and simplest
 /// way to statelessly animate.
 ///
-/// A track can use either Timed<D> or CacheableTimed<D> for Events,
+/// A path can use either Timed<D> or CacheableTimed<D> for Events,
 /// and only Timed<D> for Points.
 ///
 /// CacheableTimed<D> is only recommended if the Event you're using has a get_points implementation
@@ -364,7 +362,7 @@ pub struct TimedSliceMut<'d, C: Cascader> {
 ///
 /// cacheable (for events only) means an event's points will
 /// only recompute when the event is modified.
-pub struct Track<C: Cascader> {
+pub struct Path<C: Cascader> {
     data: Vec<C::Timeable>,
     /// Holds a cached default element for interpolating when the data list
     /// is empty or is animating before its first element
@@ -374,11 +372,11 @@ pub struct Track<C: Cascader> {
     last_beat: f32,
 }
 
-/// Holds a set of animation tracks.
+/// Holds a set of animation paths.
 ///
-/// See Track<C> for more detail.
-pub struct TrackSet<C: Cascader> {
-    tracks: Vec<Vec<C::Timeable>>,
+/// See Path<C> for more detail.
+pub struct PathSet<C: Cascader> {
+    paths: Vec<Vec<C::Timeable>>,
     /// Holds a cached default element for interpolating when the data list
     /// is empty or is animating before its first element
     default: C::Timeable,
@@ -387,17 +385,17 @@ pub struct TrackSet<C: Cascader> {
     last_beat: f32,
 }
 
-/// Track builder for adding data elements quickly,
+/// Path builder for adding data elements quickly,
 /// and sorting at finalization time.
-pub struct UninitializedTrack<C: Cascader> {
+pub struct UninitializedPath<C: Cascader> {
     data: Vec<C::Timeable>,
     last_beat: f32,
 }
 
-/// TrackSet builder for adding data elements quickly,
+/// PathSet builder for adding data elements quickly,
 /// and sorting at finalization time.
-pub struct UninitializedTrackSet<C: Cascader> {
-    tracks: Vec<Vec<C::Timeable>>,
+pub struct UninitializedPathSet<C: Cascader> {
+    paths: Vec<Vec<C::Timeable>>,
     // only needed internally, the user should already
     // have this value anyways since it comes from them
     last_beat: f32,
@@ -692,7 +690,7 @@ impl<T: Timeable<Data: CascadingUpdate>> Cascader for Cascade<T> {
     fn get_mut<'c>(list: &'c mut [T], index: usize, data: &'c Self::CascadeReferenceData) -> Option<Self::MutRef<'c>> {
         if index < list.len() {
             Some(CascadeMutGuard {
-                track: list,
+                path: list,
                 index,
                 dirty: false,
                 data,
@@ -717,28 +715,28 @@ impl<T: Timeable<Data: CascadingUpdate>> Cascader for Cascade<T> {
 
 impl<'c, T: Timeable<Data: CascadingUpdate>> CascadeMutGuard<'c, T> {
     pub fn beat(&self) -> f32 {
-        self.track[self.index].beat()
+        self.path[self.index].beat()
     }
 }
 
 impl<'c, T: Timeable<Data: CascadingUpdate>> std::ops::Deref for CascadeMutGuard<'c, T> {
     type Target = T::Data;
     fn deref(&self) -> &T::Data {
-        self.track[self.index].data()
+        self.path[self.index].data()
     }
 }
 
 impl<'c, T: Timeable<Data: CascadingUpdate>> std::ops::DerefMut for CascadeMutGuard<'c, T> {
     fn deref_mut(&mut self) -> &mut T::Data {
         self.dirty = true;
-        self.track[self.index].data_mut()
+        self.path[self.index].data_mut()
     }
 }
 
 impl<'c, T: 'c + Timeable<Data: CascadingUpdate>> Drop for CascadeMutGuard<'c, T> {
     fn drop(&mut self) {
         if self.dirty {
-            Cascade::<T>::cascade(self.track, self.index, self.data)
+            Cascade::<T>::cascade(self.path, self.index, self.data)
         }
     }
 }
@@ -865,9 +863,9 @@ impl<'d, C: Cascader> Drop for TimedSliceMut<'d, C> {
     }
 }
 
-impl<C: Cascader> Track<C> {
-    pub fn new(last_beat: f32) -> UninitializedTrack<C> {
-        UninitializedTrack::new(last_beat)
+impl<C: Cascader> Path<C> {
+    pub fn new(last_beat: f32) -> UninitializedPath<C> {
+        UninitializedPath::new(last_beat)
     }
 
     pub fn empty(last_beat: f32) -> Self {
@@ -920,8 +918,8 @@ impl<C: Cascader> Track<C> {
         beat: f32,
         data: <C::Timeable as Timeable>::Data,
         cascade_data: &C::CascadeReferenceData,
-    ) -> Result<(), TrackInsertionError> {
-        let i = track_insert(&mut self.data, self.last_beat, beat, data)?;
+    ) -> Result<(), PathInsertionError> {
+        let i = path_insert(&mut self.data, self.last_beat, beat, data)?;
         C::cascade(&mut self.data, i, cascade_data);
         Ok(())
     }
@@ -960,21 +958,21 @@ impl<C: Cascader> Track<C> {
         }
     }
 
-    /// Should be called after any changes are made to the RuntimeData or the Track
+    /// Should be called after any changes are made to the RuntimeData or the Path
     pub fn invalidate_caches(&mut self) {
         self.data.iter_mut().for_each(Timeable::invalidate_cache);
     }
 }
 
-impl<C: Cascader> TrackSet<C> {
-    pub fn new(tracks: usize, last_beat: f32) -> UninitializedTrackSet<C> {
-        UninitializedTrackSet::new(tracks, last_beat)
+impl<C: Cascader> PathSet<C> {
+    pub fn new(paths: usize, last_beat: f32) -> UninitializedPathSet<C> {
+        UninitializedPathSet::new(paths, last_beat)
     }
 
-    pub fn empty(tracks: usize, last_beat: f32) -> Self {
-        let tracks = (0..tracks).map(|_| Vec::new()).collect();
+    pub fn empty(paths: usize, last_beat: f32) -> Self {
+        let paths = (0..paths).map(|_| Vec::new()).collect();
         Self {
-            tracks,
+            paths,
             default: <C::Timeable>::new(Default::default(), 0.),
             last_beat,
         }
@@ -996,14 +994,14 @@ impl<C: Cascader> TrackSet<C> {
         Self::from_vecs(list, last_beat, data)
     }
 
-    fn from_vecs(mut tracks: Vec<Vec<C::Timeable>>, last_beat: f32, data: &C::CascadeReferenceData) -> Self {
-        for track in tracks.iter_mut() {
-            track.sort_by(|a, b| a.beat().total_cmp(&b.beat()));
-            clip_vec(track, last_beat);
-            C::cascade(track, 0, data);
+    fn from_vecs(mut paths: Vec<Vec<C::Timeable>>, last_beat: f32, data: &C::CascadeReferenceData) -> Self {
+        for path in paths.iter_mut() {
+            path.sort_by(|a, b| a.beat().total_cmp(&b.beat()));
+            clip_vec(path, last_beat);
+            C::cascade(path, 0, data);
         }
         Self {
-            tracks,
+            paths,
             default: <C::Timeable>::new(Default::default(), 0.),
             last_beat,
         }
@@ -1011,15 +1009,15 @@ impl<C: Cascader> TrackSet<C> {
 
     pub fn animate(
         &self,
-        track: usize,
+        path: usize,
         now: Now,
         rt: &RuntimeData,
     ) -> Option<<<C::Timeable as Timeable>::Data as TimedData>::State> {
-        let track = self.tracks.get(track)?;
+        let path = self.paths.get(path)?;
         Some(
             <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
                 &self.default,
-                track,
+                path,
                 self.last_beat,
                 now,
                 rt,
@@ -1027,22 +1025,22 @@ impl<C: Cascader> TrackSet<C> {
         )
     }
 
-    /// Note: if the track set has fewer tracks than the frame expects, this creates a default
-    /// data value to place in the list for each missing track.
+    /// Note: if the path set has fewer paths than the frame expects, this creates a default
+    /// data value to place in the list for each missing path.
     pub fn iter_animate<R>(
         &self,
         now: Now,
         rt: &RuntimeData,
-        track_count: usize,
+        path_count: usize,
         frame: &mut Vec<R>,
         transformer: impl Fn(<<C::Timeable as Timeable>::Data as TimedData>::State) -> R,
     ) {
-        frame.reserve(track_count);
-        for i in 0..track_count {
-            let state = match self.tracks.get(i) {
-                Some(track) => <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
+        frame.reserve(path_count);
+        for i in 0..path_count {
+            let state = match self.paths.get(i) {
+                Some(path) => <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
                     &self.default,
-                    track,
+                    path,
                     self.last_beat,
                     now,
                     rt,
@@ -1054,8 +1052,8 @@ impl<C: Cascader> TrackSet<C> {
     }
 
     /// `frame` should hold uninitialized R elements.
-    /// in the case that the track set has fewer
-    /// tracks than the frame, it's the caller's responsibility to remove, or finish initializing
+    /// in the case that the path set has fewer
+    /// paths than the frame, it's the caller's responsibility to remove, or finish initializing
     /// the elements that this function didn't touch.
     /// this function therefore returns N as the number of values it wrote (0<=x<=frame.len())
     pub fn direct_animate<R>(
@@ -1066,13 +1064,13 @@ impl<C: Cascader> TrackSet<C> {
         transformer: impl Fn(<<C::Timeable as Timeable>::Data as TimedData>::State) -> R,
     ) -> usize {
         for i in 0..frame.len() {
-            if i == self.tracks.len() {
+            if i == self.paths.len() {
                 return i;
             }
-            let track = &self.tracks[i];
+            let path = &self.paths[i];
             let state = <<C::Timeable as Timeable>::Data as TimedData>::Animator::animate(
                 &self.default,
-                track,
+                path,
                 self.last_beat,
                 now,
                 rt,
@@ -1082,49 +1080,49 @@ impl<C: Cascader> TrackSet<C> {
         frame.len()
     }
 
-    pub fn track_count(&self) -> usize {
-        self.tracks.len()
+    pub fn path_count(&self) -> usize {
+        self.paths.len()
     }
 
     fn insert_raw(
         &mut self,
-        track: usize,
+        path: usize,
         beat: f32,
         data: <C::Timeable as Timeable>::Data,
         cascade_data: &C::CascadeReferenceData,
-    ) -> Result<(), TrackSetInsertionError> {
-        if let Some(track) = self.tracks.get_mut(track) {
-            let i = track_insert(track, self.last_beat, beat, data)?;
-            C::cascade(track, i, cascade_data);
+    ) -> Result<(), PathSetInsertionError> {
+        if let Some(path) = self.paths.get_mut(path) {
+            let i = path_insert(path, self.last_beat, beat, data)?;
+            C::cascade(path, i, cascade_data);
             Ok(())
         } else {
-            Err(TrackSetInsertionError::InvalidId {
-                max: self.tracks.len(),
-                id: track,
+            Err(PathSetInsertionError::InvalidId {
+                max: self.paths.len(),
+                id: path,
             })
         }
     }
 
-    pub fn data(&self, track: usize) -> Option<&[C::Timeable]> {
-        Some(self.tracks.get(track)?)
+    pub fn data(&self, path: usize) -> Option<&[C::Timeable]> {
+        Some(self.paths.get(path)?)
     }
 
-    fn get_mut_raw<'c>(&'c mut self, track: usize, index: usize, data: &'c C::CascadeReferenceData) -> Option<C::MutRef<'c>> {
-        let track = self.tracks.get_mut(track)?;
-        invalidate_neighbors(track.as_mut_slice(), index);
-        C::get_mut(track, index, data)
+    fn get_mut_raw<'c>(&'c mut self, path: usize, index: usize, data: &'c C::CascadeReferenceData) -> Option<C::MutRef<'c>> {
+        let path = self.paths.get_mut(path)?;
+        invalidate_neighbors(path.as_mut_slice(), index);
+        C::get_mut(path, index, data)
     }
 
     fn slice_mut_raw<'c>(
         &'c mut self,
-        track: usize,
+        path: usize,
         index: impl RangeBounds<usize>,
         cascade_data: &'c C::CascadeReferenceData,
     ) -> Option<TimedSliceMut<'c, C>> {
-        let track = self.tracks.get_mut(track)?;
-        let range = resolve_range(index, track.len())?;
+        let path = self.paths.get_mut(path)?;
+        let range = resolve_range(index, path.len())?;
         Some(TimedSliceMut::new_root(
-            track.as_mut_slice(),
+            path.as_mut_slice(),
             range,
             self.last_beat,
             cascade_data,
@@ -1133,30 +1131,30 @@ impl<C: Cascader> TrackSet<C> {
 
     fn remove_raw(
         &mut self,
-        track: usize,
+        path: usize,
         index: usize,
         data: &C::CascadeReferenceData,
     ) -> Option<(f32, <C::Timeable as Timeable>::Data)> {
-        let track = self.tracks.get_mut(track)?;
-        if index >= track.len() {
+        let path = self.paths.get_mut(path)?;
+        if index >= path.len() {
             None
         } else {
-            invalidate_neighbors(track.as_mut_slice(), index);
-            let t = track.remove(index);
-            C::cascade(track, index, data);
+            invalidate_neighbors(path.as_mut_slice(), index);
+            let t = path.remove(index);
+            C::cascade(path, index, data);
             Some((t.beat(), t.take_data()))
         }
     }
 
-    /// Should be called after any changes are made to the RuntimeData or the TrackSet
+    /// Should be called after any changes are made to the RuntimeData or the PathSet
     pub fn invalidate_caches(&mut self) {
-        self.tracks.iter_mut().for_each(|t| {
+        self.paths.iter_mut().for_each(|t| {
             t.iter_mut().for_each(Timeable::invalidate_cache);
         });
     }
 }
 
-impl<C: Cascader> UninitializedTrack<C> {
+impl<C: Cascader> UninitializedPath<C> {
     pub fn new(last_beat: f32) -> Self {
         Self {
             data: Vec::new(),
@@ -1168,63 +1166,63 @@ impl<C: Cascader> UninitializedTrack<C> {
         &mut self,
         beat: f32,
         data: <C::Timeable as Timeable>::Data,
-    ) -> Result<(), TrackInsertionError> {
+    ) -> Result<(), PathInsertionError> {
         if (0f32..=self.last_beat).contains(&beat) {
             self.data.push(<C::Timeable>::new(data, beat));
             Ok(())
         } else {
-            Err(TrackInsertionError {
+            Err(PathInsertionError {
                 bound: self.last_beat,
                 got: beat,
             })
         }
     }
 
-    fn finalize_raw(self, data: &C::CascadeReferenceData) -> Track<C> {
-        Track::from_vec(self.data, self.last_beat, data)
+    fn finalize_raw(self, data: &C::CascadeReferenceData) -> Path<C> {
+        Path::from_vec(self.data, self.last_beat, data)
     }
 }
 
-impl<C: Cascader> UninitializedTrackSet<C> {
-    pub fn new(tracks: usize, last_beat: f32) -> Self {
+impl<C: Cascader> UninitializedPathSet<C> {
+    pub fn new(paths: usize, last_beat: f32) -> Self {
         Self {
-            tracks: (0..tracks).map(|_| Vec::new()).collect(),
+            paths: (0..paths).map(|_| Vec::new()).collect(),
             last_beat,
         }
     }
 
     pub fn add(
         &mut self,
-        track: usize,
+        path: usize,
         beat: f32,
         data: <C::Timeable as Timeable>::Data,
-    ) -> Result<(), TrackSetInsertionError> {
-        if let Some(track) = self.tracks.get_mut(track) {
+    ) -> Result<(), PathSetInsertionError> {
+        if let Some(path) = self.paths.get_mut(path) {
             if (0f32..=self.last_beat).contains(&beat) {
-                track.push(<C::Timeable>::new(data, beat));
+                path.push(<C::Timeable>::new(data, beat));
                 Ok(())
             } else {
-                Err(TrackSetInsertionError::OutOfBounds(TrackInsertionError {
+                Err(PathSetInsertionError::OutOfBounds(PathInsertionError {
                     bound: self.last_beat,
                     got: beat,
                 }))
             }
         } else {
-            Err(TrackSetInsertionError::InvalidId {
-                max: self.tracks.len(),
-                id: track,
+            Err(PathSetInsertionError::InvalidId {
+                max: self.paths.len(),
+                id: path,
             })
         }
     }
 
-    fn finalize_raw(self, data: &C::CascadeReferenceData) -> TrackSet<C> {
-        TrackSet::from_vecs(self.tracks, self.last_beat, data)
+    fn finalize_raw(self, data: &C::CascadeReferenceData) -> PathSet<C> {
+        PathSet::from_vecs(self.paths, self.last_beat, data)
     }
 }
 
 
 // Specialized impls
-macro_rules! specialized_track {
+macro_rules! specialized_path {
     (
         generics: [$($gen:tt)*],
         cascader: $C:ty,
@@ -1232,7 +1230,7 @@ macro_rules! specialized_track {
         extra: [$($name:ident: $ty:ty)?],
         pass: $pass:expr $(,)?
     ) => {
-        impl<$($gen)*> Track<$C> {
+        impl<$($gen)*> Path<$C> {
             pub fn from_unordered(
                 list: Vec<UnorderedTimed<$Data>>,
                 last_beat: f32,
@@ -1246,7 +1244,7 @@ macro_rules! specialized_track {
                 beat: f32,
                 data: $Data,
                 $($name: &$ty,)?
-            ) -> Result<(), TrackInsertionError> {
+            ) -> Result<(), PathInsertionError> {
                 self.insert_raw(beat, data, $pass)
             }
 
@@ -1275,7 +1273,7 @@ macro_rules! specialized_track {
             }
         }
 
-        impl<$($gen)*> TrackSet<$C> {
+        impl<$($gen)*> PathSet<$C> {
             pub fn from_unordered(
                 list: Vec<Vec<UnorderedTimed<$Data>>>,
                 last_beat: f32,
@@ -1286,57 +1284,57 @@ macro_rules! specialized_track {
 
             pub fn insert(
                 &mut self,
-                track: usize,
+                path: usize,
                 beat: f32,
                 data: $Data,
                 $($name: &$ty,)?
-            ) -> Result<(), TrackSetInsertionError> {
-                self.insert_raw(track, beat, data, $pass)
+            ) -> Result<(), PathSetInsertionError> {
+                self.insert_raw(path, beat, data, $pass)
             }
 
             pub fn get_mut<'c>(
                 &'c mut self,
-                track: usize,
+                path: usize,
                 index: usize,
                 $($name: &'c $ty,)?
             ) -> Option<<$C as Cascader>::MutRef<'c>> {
-                self.get_mut_raw(track, index, $pass)
+                self.get_mut_raw(path, index, $pass)
             }
 
             pub fn slice_mut<'c>(
                 &'c mut self,
-                track: usize,
+                path: usize,
                 index: impl RangeBounds<usize>,
                 $($name: &'c $ty,)?
             ) -> Option<TimedSliceMut<'c, $C>> {
-                self.slice_mut_raw(track, index, $pass)
+                self.slice_mut_raw(path, index, $pass)
             }
 
             pub fn remove(
                 &mut self,
-                track: usize,
+                path: usize,
                 index: usize,
                 $($name: &$ty,)?
             ) -> Option<(f32, $Data)> {
-                self.remove_raw(track, index, $pass)
+                self.remove_raw(path, index, $pass)
             }
         }
 
-        impl<$($gen)*> UninitializedTrack<$C> {
-            pub fn finalize(self $(, $name: &$ty)?) -> Track<$C> {
+        impl<$($gen)*> UninitializedPath<$C> {
+            pub fn finalize(self $(, $name: &$ty)?) -> Path<$C> {
                 self.finalize_raw($pass)
             }
         }
 
-        impl<$($gen)*> UninitializedTrackSet<$C> {
-            pub fn finalize(self $(, $name: &$ty)?) -> TrackSet<$C> {
+        impl<$($gen)*> UninitializedPathSet<$C> {
+            pub fn finalize(self $(, $name: &$ty)?) -> PathSet<$C> {
                 self.finalize_raw($pass)
             }
         }
     };
 }
 
-specialized_track! {
+specialized_path! {
     generics: [T: Timeable<Data: CascadingUpdate>],
     cascader: Cascade<T>,
     data: T::Data,
@@ -1344,7 +1342,7 @@ specialized_track! {
     pass: cascade_data,
 }
 
-specialized_track! {
+specialized_path! {
     generics: [D: 'static + TimedData],
     cascader: Timed<D>,
     data: D,
@@ -1352,7 +1350,7 @@ specialized_track! {
     pass: &(),
 }
 
-specialized_track! {
+specialized_path! {
     generics: [D: 'static + Event],
     cascader: CacheableTimed<D>,
     data: D,
@@ -1371,16 +1369,16 @@ specialized_track! {
 #[macro_export]
 macro_rules! timed {
     (event $name:ident: $state:ty) => {
-        impl $crate::tracks::TimedData for $name {
-            type Animator<T: $crate::tracks::Timeable<Data = Self>> =
-                $crate::tracks::EventAnimator<Self>;
+        impl $crate::paths::TimedData for $name {
+            type Animator<T: $crate::paths::Timeable<Data = Self>> =
+                $crate::paths::EventAnimator<Self>;
             type State = $state;
         }
     };
     (point $name:ident: $state:ty) => {
-        impl $crate::tracks::TimedData for $name {
-            type Animator<T: $crate::tracks::Timeable<Data = Self>> =
-                $crate::tracks::PointAnimator<Self>;
+        impl $crate::paths::TimedData for $name {
+            type Animator<T: $crate::paths::Timeable<Data = Self>> =
+                $crate::paths::PointAnimator<Self>;
             type State = $state;
         }
     };

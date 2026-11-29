@@ -1,9 +1,106 @@
+use std::array;
+use std::collections::hash_map;
 use std::fmt::Formatter;
 use std::str::FromStr;
 use serde::{Deserialize, Serialize, Serializer, Deserializer};
 use serde::de::{Error, Visitor, SeqAccess};
 use serde::ser::SerializeSeq;
+use crate::animation_v2::{CustomEventDataV2, CustomEventV2, V2PropertyIter};
+use crate::animation_v3::{CustomEventDataV3, CustomEventV3, V3PropertyIter};
 use crate::easing::Easing;
+
+/// WARNING:
+/// serializing this is NOT the same as serializing the value of one of the variants.
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Serialize, Deserialize)]
+pub enum CustomEvent {
+    #[cfg(feature = "v2")]
+    V2(crate::animation_v2::CustomEventV2),
+    #[cfg(feature = "v3")]
+    V3(crate::animation_v3::CustomEventV3),
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EventType {
+    AnimateTrack,
+    AssignPathAnimation,
+    AssignTrackParent,
+    AssignPlayerToTrack,
+    AnimateComponent,
+}
+
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone)]
+pub enum MaybeInvalidEventType {
+    Valid(EventType),
+    Unknown(String),
+}
+
+impl CustomEvent {
+    pub fn serialize_variant(&self) -> Result<String, serde_json::Error> {
+        #[allow(unreachable_patterns)]
+        match self {
+            #[cfg(feature = "v2")]
+            Self::V2(v2) => serde_json::to_string(v2),
+            #[cfg(feature = "v3")]
+            Self::V3(v3) => serde_json::to_string(v3),
+            _ => unreachable!(),
+        }
+    }
+    /// Returns the known event type, if the event is an unknown type, then
+    /// return None
+    pub fn event_type(&self) -> Option<EventType> {
+        match self {
+            #[cfg(feature = "v2")]
+            Self::V2(v2) => v2.event_type(),
+            #[cfg(feature = "v3")]
+            Self::V3(v3) => v3.event_type(),
+        }
+    }
+
+    pub fn lookup_event_type(&self) -> Option<MaybeInvalidEventType> {
+        match self.event_type() {
+            Some(t) => Some(MaybeInvalidEventType::Valid(t)),
+            None => {
+                match self {
+                    #[cfg(feature = "v2")]
+                    Self::V2(CustomEventV2 { event: CustomEventDataV2::Unknown(v), .. }) => {
+                        let s = v.as_object()?
+                            .get("_type")?
+                            .as_str()?
+                            .to_string();
+                        Some(MaybeInvalidEventType::Unknown(s))
+                    },
+                    #[cfg(feature = "v3")]
+                    Self::V3(CustomEventV3 { event: CustomEventDataV3::Unknown(v), .. }) => {
+                        let s = v.as_object()?
+                            .get("t")?
+                            .as_str()?
+                            .to_string();
+                        Some(MaybeInvalidEventType::Unknown(s))
+                    }
+                    _ => None
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "v2")]
+impl From<crate::animation_v2::CustomEventV2> for CustomEvent {
+    fn from(value: crate::animation_v2::CustomEventV2) -> Self {
+        Self::V2(value)
+    }
+}
+
+#[cfg(feature = "v3")]
+impl From<crate::animation_v3::CustomEventV3> for CustomEvent {
+    fn from(value: crate::animation_v3::CustomEventV3) -> Self {
+        Self::V3(value)
+    }
+}
 
 /// WARNING:
 /// serializing this is NOT the same as serializing the value of one of the variants.
@@ -15,14 +112,75 @@ pub enum Animation {
     #[cfg(feature = "v3")]
     V3(crate::animation_v3::AnimationV3),
 }
+
+pub struct PropertiesIter<'a, const N: usize> {
+    fixed: array::IntoIter<(&'a str, Option<&'a PointDefinition>), N>,
+    extra: Option<hash_map::Iter<'a, String, PointDefinition>>,
+}
+impl<'a, const N: usize> PropertiesIter<'a, N> {
+    pub(crate) fn new(
+        fixed: [(&'static str, Option<&'a PointDefinition>); N],
+        extra: Option<&'a ahash::HashMap<String, PointDefinition>>,
+    ) -> Self {
+        Self {
+            fixed: fixed.into_iter(),
+            extra: extra.map(|m| m.iter())
+        }
+    }
+}
+impl<'a, const N: usize> Iterator for PropertiesIter<'a, N> {
+    type Item = (&'a str, &'a PointDefinition);
+    fn next(&mut self) -> Option<Self::Item> {
+        for (name, attr) in self.fixed.by_ref() {
+            if let Some(a) = attr {
+                return Some((name, a))
+            }
+        }
+        self.extra
+            .as_mut()?
+            .next()
+            .map(|(k, v)| (k.as_str(), v))
+    }
+}
+
+pub enum PropertyIter<'a> {
+    #[cfg(feature = "v2")]
+    V2(V2PropertyIter<'a>),
+    #[cfg(feature = "v3")]
+    V3(V3PropertyIter<'a>),
+}
+
+impl<'a> Iterator for PropertyIter<'a> {
+    type Item = (&'a str, &'a PointDefinition);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            #[cfg(feature = "v2")]
+            Self::V2(v2) => v2.next(),
+            #[cfg(feature = "v3")]
+            Self::V3(v3) => v3.next(),
+        }
+    }
+}
+
 impl Animation {
     pub fn serialize_variant(&self) -> Result<String, serde_json::Error> {
+        #[allow(unreachable_patterns)]
         match self {
             #[cfg(feature = "v2")]
             Self::V2(v2) => serde_json::to_string(v2),
             #[cfg(feature = "v3")]
             Self::V3(v3) => serde_json::to_string(v3),
             _ => unreachable!(),
+        }
+    }
+
+    pub fn iter_properties(&self) -> PropertyIter<'_> {
+        match self {
+            #[cfg(feature = "v2")]
+            Self::V2(v2) => PropertyIter::V2(v2.iter_properties()),
+            #[cfg(feature = "v3")]
+            Self::V3(v3) => PropertyIter::V3(v3.iter_properties()),
         }
     }
 }

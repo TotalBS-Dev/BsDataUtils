@@ -1,10 +1,9 @@
 use std::borrow::Cow;
-use crate::tracks::{points::Angle, TimeSpan, Event, Point, Timeable, CascadingUpdate};
+use crate::paths::{points::Angle, TimeSpan, Event, Point, Timeable, CascadingUpdate};
 use crate::{timed, ColorScheme, RuntimeData};
 use glam::{FloatExt, Vec4};
 use tiny_vec::TinyVec;
 use bs_mapping_data::easing::Easing;
-use crate::tracks::points::F32Point;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum ColorBoostState {

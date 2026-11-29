@@ -210,7 +210,7 @@ pub struct NJSEventDataV4 {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub extend: bool,
     #[serde(rename = "e", with = "easing_as_i8")]
-    #[serde(default, skip_serializing_if = "Easing::is_default")]
+    #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub easing: Easing,
     #[serde(rename = "d")]
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]

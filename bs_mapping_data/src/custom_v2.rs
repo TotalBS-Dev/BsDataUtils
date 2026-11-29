@@ -4,7 +4,7 @@ use std::ops::Not;
 use std::ops::{Deref, DerefMut};
 
 use serde::{Deserialize, Serialize};
-use crate::animation_v2::AnimationV2;
+use crate::animation_v2::{AnimationV2, CustomEventV2};
 use crate::custom_data::*;
 
 
@@ -29,8 +29,8 @@ pub struct BeatmapFileCustomDataV2 {
     pub point_definitions: Option<Vec<PointDefV2>>,
 
     #[serde(rename = "_customEvents")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom_events: Option<Vec<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom_events: Vec<CustomEventV2>,
 
     #[serde(flatten)]
     pub extra: Option<serde_json::Map<String, serde_json::Value>>,

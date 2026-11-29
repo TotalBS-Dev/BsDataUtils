@@ -1,7 +1,7 @@
 use glam::{FloatExt, Vec2, Vec3, Vec4};
 use bs_mapping_data::easing::Easing;
 use crate::{timed, RuntimeData};
-use crate::tracks::{TimeSpan, Point};
+use crate::paths::{TimeSpan, Point};
 
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum Angle {

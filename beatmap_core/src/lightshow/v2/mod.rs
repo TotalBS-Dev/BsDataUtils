@@ -1,6 +1,6 @@
 use glam::Vec4;
-use crate::tracks::points::F32Point;
-use crate::tracks::{points::Angle, CacheableTimed, Now, Timed, Track, TrackSet, Cascade};
+use crate::paths::points::F32Point;
+use crate::paths::{points::Angle, CacheableTimed, Now, Timed, Path, PathSet, Cascade};
 use points::{ColorBoostPoint, LightPoint, RotationPoint};
 use crate::lightshow::v2::points::RingRotationEvent;
 use crate::RuntimeData;
@@ -75,18 +75,18 @@ impl V2StateFrame {
 pub struct LightshowV2Controller {
     pub info: V2EnvironmentInfo,
 
-    pub color_boosts: Track<Timed<ColorBoostPoint>>,
+    pub color_boosts: Path<Timed<ColorBoostPoint>>,
 
-    pub left_rotations: TrackSet<Timed<RotationPoint>>,
-    pub right_rotations: TrackSet<Timed<RotationPoint>>,
+    pub left_rotations: PathSet<Timed<RotationPoint>>,
+    pub right_rotations: PathSet<Timed<RotationPoint>>,
 
-    pub left_lasers: TrackSet<Timed<LightPoint>>,
-    pub right_lasers: TrackSet<Timed<LightPoint>>,
-    pub back_lasers: TrackSet<Timed<LightPoint>>,
-    pub center_lasers: TrackSet<Timed<LightPoint>>,
+    pub left_lasers: PathSet<Timed<LightPoint>>,
+    pub right_lasers: PathSet<Timed<LightPoint>>,
+    pub back_lasers: PathSet<Timed<LightPoint>>,
+    pub center_lasers: PathSet<Timed<LightPoint>>,
 
-    pub ring_zoom: TrackSet<Timed<F32Point>>,
-    pub ring_rotation: TrackSet<Cascade<CacheableTimed<RingRotationEvent>>>,
+    pub ring_zoom: PathSet<Timed<F32Point>>,
+    pub ring_rotation: PathSet<Cascade<CacheableTimed<RingRotationEvent>>>,
 }
 
 

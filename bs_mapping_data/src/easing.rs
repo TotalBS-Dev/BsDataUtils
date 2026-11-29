@@ -42,6 +42,12 @@ macro_rules! easing {
                 )*}
             }
 
+            pub fn data_name(&self) -> &'static str {
+                match self {$(
+                    Self::$name => stringify!($name),
+                )*}
+            }
+
             #[cfg(feature = "beatcraft")]
             pub fn iter_all() -> impl Iterator<Item = (&'static str, Self)> {
                 [
@@ -108,9 +114,27 @@ easing! {x
 }
 
 impl Easing {
-    pub fn is_default(&self) -> bool {
+    /// Different parts of data will disagree on
+    /// whether easeLinear or easeStep is the default,
+    /// so methods for specifically those are provided too.
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::easeStep)
+    }
+
+    pub const fn is_linear(&self) -> bool {
         matches!(self, Self::easeLinear)
     }
+    pub const fn is_step(&self) -> bool {
+        matches!(self, Self::easeStep)
+    }
+
+    pub const fn linear() -> Self {
+        Self::easeLinear
+    }
+    pub const fn step() -> Self {
+        Self::easeStep
+    }
+
 }
 
 impl TryFrom<i8> for Easing {
