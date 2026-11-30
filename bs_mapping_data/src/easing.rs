@@ -27,11 +27,19 @@ macro_rules! easing {
             }
         }
 
+        impl EasingFunction for $Easing {
+
+            fn interpolate(&self, $x: f32) -> f32 {
+                self.apply($x)
+            }
+
+        }
+
         impl $Easing {
             pub fn parse(s: &str) -> Option<Self> {
                 s.parse().ok()
             }
-            
+
             pub fn apply(&self, $x: f32) -> f32 {
                 match self {$(
                     Self::$name => $func,
@@ -82,6 +90,14 @@ macro_rules! easing {
                     _ => Err(ParseEasingError(s.to_owned())),
                 }
             }
+        }
+
+        impl EasingFunction for $Easing {
+
+            fn interpolate(&self, $x: f32) -> f32 {
+                self.apply($x)
+            }
+
         }
 
         impl $Easing {
@@ -139,6 +155,10 @@ const B5: f32 = 837. / 1023.;
 #[derive(Debug, thiserror::Error)]
 #[error("Unknown easing variant: {0}")]
 pub struct ParseEasingError(pub String);
+
+pub trait EasingFunction {
+    fn interpolate(&self, x: f32) -> f32;
+}
 
 easing! {Easing, x
     "Step           ":  -1 : easeStep => if x >= 1. { 1. } else { 0. }
