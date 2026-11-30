@@ -1,4 +1,4 @@
-use std::f32::consts::PI;
+use std::f32::consts::{PI, FRAC_PI_2};
 
 use serde::{Deserialize, Serialize};
 
@@ -76,31 +76,32 @@ const D1: f32 = 2.75;
 const S1: f32 = 1. / 1023.;
 const S2: f32 = 1024. / 1023.;
 const S3: f32 = 512. / 1023.;
+const SQRT_FLOOR: f32 = f32::from_bits(1);
 
 easing! {x
     "Step           ":  -1 : easeStep => if x >= 1. { 1. } else { 0. }
     "Linear         ":   0 : easeLinear => x
     "Quad       (I) ":   1 : easeInQuad => x * x
-    "Quad        (O)":   2 : easeOutQuad => 1. - (1. - x) * (1. - x)
-    "Quad       (IO)":   3 : easeInOutQuad => if x < 0.5 { 2. * x*x } else { 1. - (-2. * x + 2.).powi(2) / 2. }
-    "Sine       (I) ":   4 : easeInSine => 1. - ((x * PI) / 2.).cos()
-    "Sine        (O)":   5 : easeOutSine => ((x * PI) / 2.).sin()
+    "Quad        (O)":   2 : easeOutQuad => (2. - x) * x
+    "Quad       (IO)":   3 : easeInOutQuad => { let x = x - 0.5; (x - x * x.abs()) * x. + 0.5 }
+    "Sine       (I) ":   4 : easeInSine => 1. - (x * FRAC_PI_2).cos()
+    "Sine        (O)":   5 : easeOutSine => (x * FRAC_PI_2).sin()
     "Sine       (IO)":   6 : easeInOutSine => -((x * PI).cos() - 1.) / 2.
     "Cubic      (I) ":   7 : easeInCubic => x*x*x
-    "Cubic       (O)":   8 : easeOutCubic => 1. - (1. - x).powi(3)
-    "Cubic      (IO)":   9 : easeInOutCubic => if x < 0.5 { 4. * x*x*x } else { 1. - (-2. * x + 2.).powi(3) / 2. }
+    "Cubic       (O)":   8 : easeOutCubic => { let x = 1. - x; 1. - (x*x*x) }
+    "Cubic      (IO)":   9 : easeInOutCubic => { let f = x - 0.5; let x = f.abs(); ((4. * x - 6.) * x + 3.) * f + 0.5 }
     "Quart      (I) ":  10 : easeInQuart => x*x*x*x
     "Quart       (O)":  11 : easeOutQuart => 1. - (1. - x).powi(4)
-    "Quart      (IO)":  12 : easeInOutQuart => if x < 0.5 { 8. * x*x*x*x } else { 1. - (-2. * x + 2.).powi(4) / 2. }
-    "Quint      (I) ":  13 : easeInQuint => x.powi(5)
-    "Quint       (O)":  14 : easeOutQuint => 1. - (1. - x).powi(5)
-    "Quint      (IO)":  15 : easeInOutQuint => if x < 0.5 { 16. * x.powi(5) } else { 1. - (-2. * x + 2.).powi(5) / 2. }
+    "Quart      (IO)":  12 : easeInOutQuart => { let f = x - 0.5; let x = f.abs(); (((x * -8. + 16.) * x - 12.) * x + 4.) * f + 0.5 }
+    "Quint      (I) ":  13 : easeInQuint => x*x*x*x*x
+    "Quint       (O)":  14 : easeOutQuint => { let x = 1. - x; 1. - (x*x*x*x*x) }
+    "Quint      (IO)":  15 : easeInOutQuint => { let f = x - 0.5; let x = f.abs(); ((((x * 16. - 40.) * x + 40.) * x - 20.) * x + 5.) * f + 0.5 }
     "Expo       (I) ":  16 : easeInExpo => if x <= 0.0 { x } else { 2f32.powf(10. * x) * S1 - S1 }
     "Expo        (O)":  17 : easeOutExpo => if x > 1. { x } else { S2 - S2 * 2f32.powf(-10. * x) }
     "Expo       (IO)":  18 : easeInOutExpo => if x > 1. { x } else { let x = x * 20. - 10.; if x < 0. { 0.5 - (S3 - S3 * 2f32.powf(x)) } else { 0.5 + (S3 - S3 * 2f32.powf(-x)) } }
-    "Circ       (I) ":  19 : easeInCirc => 1. - (1. - x.powi(2)).sqrt()
-    "Circ        (O)":  20 : easeOutCirc => (1. - (x - 1.).powi(2)).sqrt()
-    "Circ       (IO)":  21 : easeInOutCirc => if x < 0.5 { (1. - (1. - (2. * x).powi(2)).sqrt()) / 2. } else { ((1. - (-2. * x + 2.).powi(2)).sqrt() + 1.) / 2. }
+    "Circ       (I) ":  19 : easeInCirc => 1. - (1. - x * x).max(SQRT_FLOOR).sqrt()
+    "Circ        (O)":  20 : easeOutCirc => ((2. - x) * x).max(SQRT_FLOOR).sqrt()
+    "Circ       (IO)":  21 : easeInOutCirc => if x < 0.5 { 0.5 - (0.25 - x * x).max(SQRT_FLOOR).sqrt() } else { let x = x - 1.; 0.5 + (0.25 - x * x).max(SQRT_FLOOR).sqrt() }
     "Back       (I) ":  22 : easeInBack => C3 * x*x*x - C1 * x*x
     "Back        (O)":  23 : easeOutBack => 1. + C3 * (x - 1.).powi(3) + C1 * (x - 1.).powi(2)
     "Back       (IO)":  24 : easeInOutBack => if x < 0.5 { (2. * x).powi(2) * ((C2 + 1.) * 2. * x - C2) / 2. } else { ((2. * x - 2.).powi(2) * ((C2 + 1.) * (x * 2. - 2.) + C2) + 2.) / 2. }
