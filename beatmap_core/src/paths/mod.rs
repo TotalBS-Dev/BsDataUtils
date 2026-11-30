@@ -12,7 +12,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 use std::ops::{Bound, Range, RangeBounds};
-use tiny_vec::TinyVec;
+use smallvec::SmallVec;
 
 // Errors
 #[derive(thiserror::Error, Debug)]
@@ -191,17 +191,17 @@ pub trait Event: TimedData {
         event_beat: f32,
         previous: &T,
         rt: &RuntimeData,
-    ) -> TinyVec<(f32, Cow<'e, Self::Point>), 4>;
+    ) -> SmallVec<[(f32, Cow<'e, Self::Point>); 4]>;
 
     /// When the points from this event extend past the start of the next event's points,
     /// this function is intended to handle any changes needed (such as interpolating a new
     /// endpoint at or before the cutoff beat).
     /// By default, this does nothing
     fn clip<'e>(
-        points: TinyVec<(f32, Cow<'e, Self::Point>), 4>,
+        points: SmallVec<[(f32, Cow<'e, Self::Point>); 4]>,
         cutoff_beat: f32,
         rt: &RuntimeData,
-    ) -> TinyVec<(f32, Cow<'e, Self::Point>), 4> {
+    ) -> SmallVec<[(f32, Cow<'e, Self::Point>); 4]> {
         let _ = (cutoff_beat, rt);
         points
     }
@@ -228,7 +228,7 @@ pub trait Timeable: PrivateTimeable<Self::Data> {
         &'e self,
         previous: &Self,
         rt: &RuntimeData,
-    ) -> TinyVec<(f32, Cow<'e, <<Self as Timeable>::Data as Event>::Point>), 4>
+    ) -> SmallVec<[(f32, Cow<'e, <<Self as Timeable>::Data as Event>::Point>); 4]>
     where
         <Self as Timeable>::Data: Event;
 
@@ -507,7 +507,7 @@ impl<T: Timeable<Data: Event>> Animator<T> for EventAnimator<T::Data> {
             (None, Some(e)) | (Some(e), None) => {
                 let default_point = Timed::new(Cow::Owned(default_point), 0.);
                 let points = e.get_points(a, rt);
-                let points: TinyVec<_, 4> = points
+                let points: SmallVec<[_; 4]> = points
                     .into_iter()
                     .map(|(beat, data)| Timed::new(data, beat))
                     .collect();
@@ -544,7 +544,7 @@ impl<T: Timeable<Data: Event>> Animator<T> for EventAnimator<T::Data> {
                 let cutoff = c_points.first().map_or(f32::INFINITY, |(beat, _)| *beat);
                 let b_points = T::Data::clip(b_points, cutoff, rt);
 
-                let points: TinyVec<_, 8> = b_points
+                let points: SmallVec<[_; 8]> = b_points
                     .into_iter()
                     .filter(|(beat, _)| *beat <= cutoff)
                     .chain(c_points.into_iter())
@@ -591,7 +591,7 @@ impl<D: TimedData> Timeable for Timed<D> {
         &'e self,
         previous: &Self,
         rt: &RuntimeData,
-    ) -> TinyVec<(f32, Cow<'e, <<Self as Timeable>::Data as Event>::Point>), 4>
+    ) -> SmallVec<[(f32, Cow<'e, <<Self as Timeable>::Data as Event>::Point>); 4]>
     where
         <Self as Timeable>::Data: Event,
     {
@@ -653,7 +653,7 @@ impl<E: Event> Timeable for CacheableTimed<E> {
         &'e self,
         previous: &Self,
         rt: &RuntimeData,
-    ) -> TinyVec<(f32, Cow<'e, <Self::Data as Event>::Point>), 4>
+    ) -> SmallVec<[(f32, Cow<'e, <Self::Data as Event>::Point>); 4]>
     where
         Self::Data: Event,
     {
@@ -664,7 +664,7 @@ impl<E: Event> Timeable for CacheableTimed<E> {
                 .map(|(b, c)| (b, c.into_owned()))
                 .collect::<Box<[_]>>()
         });
-        let mut out = TinyVec::with_capacity(cached.len());
+        let mut out = SmallVec::with_capacity(cached.len());
         for (b, p) in cached.iter() {
             out.push((*b, Cow::Borrowed(p)));
         }

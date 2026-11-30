@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use crate::paths::{points::Angle, TimeSpan, Event, Point, Timeable, CascadingUpdate};
 use crate::{timed, ColorScheme, RuntimeData};
 use glam::{FloatExt, Vec4};
-use tiny_vec::TinyVec;
+use smallvec::SmallVec;
 use bs_mapping_data::easing::Easing;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -277,12 +277,12 @@ impl Event for RingRotationEvent {
         event_beat: f32,
         previous: &Timed,
         _rt: &RuntimeData,
-    ) -> TinyVec<(f32, Cow<'e, Self::Point>), 4> {
-        TinyVec::from_array([
-            (event_beat, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::easeStep })),
-            (event_beat + self.start_time, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::easeStep })),
-            (event_beat + self.start_time + self.spin_time, Cow::Owned(RingRotationPoint { value: self.angle, easing_from_last: Easing::easeOutExpo })),
-        ])
+    ) -> SmallVec<[(f32, Cow<'e, Self::Point>); 4]> {
+        let mut v = SmallVec::new();
+        v.push((event_beat, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::easeStep })));
+        v.push((event_beat + self.start_time, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::easeStep })));
+        v.push((event_beat + self.start_time + self.spin_time, Cow::Owned(RingRotationPoint { value: self.angle, easing_from_last: Easing::easeOutExpo })));
+        v
     }
 }
 
