@@ -188,8 +188,9 @@ pub struct BPMEventV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[serde(default)]
 pub struct BpmEventV3 {
     #[serde(rename = "b")]
     pub beat: f32,
@@ -202,10 +203,12 @@ pub struct BpmEventV3 {
 #[serde(deny_unknown_fields)]
 pub struct RotationEventV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "e")]
     pub execution_time: SpawnRotationExecutionTime,
     #[serde(rename = "r")]
+    #[serde(default)]
     pub rotation: f32,
 }
 
@@ -228,12 +231,14 @@ pub enum BasicBeatmapEventV3 {
 #[serde(deny_unknown_fields)]
 pub struct LightEventV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "et")]
     pub typ: LightEventTypeV2,
     #[serde(rename = "i")]
     pub value: LightEventValueV2,
     /// float value is unused
+    #[serde(default)]
     f: f32,
     #[serde(rename = "customData")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -245,12 +250,14 @@ pub struct LightEventV3 {
 #[serde(deny_unknown_fields)]
 pub struct LegacyColorBoostV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "et")]
     typ: Sentinel<5>,
     #[serde(rename = "i")]
     pub boost: ColorBoostValueV2,
     /// float value is unused
+    #[serde(default)]
     f: f32,
     #[serde(rename = "customData")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -262,12 +269,15 @@ pub struct LegacyColorBoostV3 {
 #[serde(deny_unknown_fields)]
 pub struct RingLightEventV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "et")]
     pub typ: RingLightEventTypeV2,
     #[serde(rename = "i")]
+    #[serde(default)]
     pub value: u32,
     /// float value is unused
+    #[serde(default)]
     f: f32,
     #[serde(rename = "customData")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -279,12 +289,15 @@ pub struct RingLightEventV3 {
 #[serde(deny_unknown_fields)]
 pub struct SpinningLaserEventV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "et")]
     pub typ: SpinningLaserSideV2,
     #[serde(rename = "i")]
+    #[serde(default)]
     pub value: u32,
     /// float value is unused
+    #[serde(default)]
     f: f32,
     #[serde(rename = "customData")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -296,12 +309,15 @@ pub struct SpinningLaserEventV3 {
 #[serde(deny_unknown_fields)]
 pub struct HydraulicsEventV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "et")]
     pub typ: HydraulicsTypeV2,
     #[serde(rename = "i")]
+    #[serde(default)]
     pub value: u32,
     /// float value is unused
+    #[serde(default)]
     f: f32,
     #[serde(rename = "customData")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -313,12 +329,15 @@ pub struct HydraulicsEventV3 {
 #[serde(deny_unknown_fields)]
 pub struct GagaEventV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "et")]
     pub typ: GagaSideV2,
     #[serde(rename = "i")]
+    #[serde(default)]
     pub value: u32,
     /// float value is unused
+    #[serde(default)]
     f: f32,
     #[serde(rename = "customData")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -330,8 +349,10 @@ pub struct GagaEventV3 {
 #[serde(deny_unknown_fields)]
 pub struct ColorBoostV3 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "o")]
+    #[serde(default)]
     pub boost: bool, // rare non-numeric bool appearance
 }
 
@@ -343,8 +364,10 @@ where
     E: Clone + std::fmt::Debug,
 {
     #[serde(rename = "b")]
+    #[serde(default)]
     pub beat: f32,
     #[serde(rename = "g")]
+    #[serde(default)]
     pub group: u32,
     #[serde(rename = "e")]
     pub events: Vec<E>,
@@ -599,6 +622,7 @@ pub struct BeatmapFileV3 {
     #[serde(rename = "_fxEventsCollection")]
     #[serde(default, skip_serializing_if = "FxEventsCollectionV3::is_empty")]
     pub vfx_events_collections: FxEventsCollectionV3,
+    #[serde(default)]
     pub use_normal_events_as_compatible_events: bool,
     #[cfg(feature = "custom_data")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
