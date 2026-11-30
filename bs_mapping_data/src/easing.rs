@@ -88,7 +88,7 @@ easing! {x
     "Cubic      (IO)":   9 : easeInOutCubic => if x < 0.5 { 4. * x*x*x } else { 1. - (-2. * x + 2.).powi(3) / 2. }
     "Quart      (I) ":  10 : easeInQuart => x*x*x*x
     "Quart       (O)":  11 : easeOutQuart => 1. - (1. - x).powi(4)
-    "Quart      (IO)":  12 : easeinOutQuart => if x < 0.5 { 8. * x*x*x*x } else { 1. - (-2. * x + 2.).powi(4) / 2. }
+    "Quart      (IO)":  12 : easeInOutQuart => if x < 0.5 { 8. * x*x*x*x } else { 1. - (-2. * x + 2.).powi(4) / 2. }
     "Quint      (I) ":  13 : easeInQuint => x.powi(5)
     "Quint       (O)":  14 : easeOutQuint => 1. - (1. - x).powi(5)
     "Quint      (IO)":  15 : easeInOutQuint => if x < 0.5 { 16. * x.powi(5) } else { 1. - (-2. * x + 2.).powi(5) / 2. }
@@ -101,7 +101,7 @@ easing! {x
     "Back       (I) ":  22 : easeInBack => C3 * x*x*x - C1 * x*x
     "Back        (O)":  23 : easeOutBack => 1. + C3 * (x - 1.).powi(3) + C1 * (x - 1.).powi(2)
     "Back       (IO)":  24 : easeInOutBack => if x < 0.5 { (2. * x).powi(2) * ((C2 + 1.) * 2. * x - C2) / 2. } else { ((2. * x - 2.).powi(2) * ((C2 + 1.) * (x * 2. - 2.) + C2) + 2.) / 2. }
-    "Elastic    (I) ":  25 : easeInElastic => if x == 0. || x == 1. { x } else { 2f32.powf(-10. * x) * ((x * 10. - 0.75) * C4).sin() + 1. }
+    "Elastic    (I) ":  25 : easeInElastic => if x == 0. || x == 1. { x } else { -2f32.powf(10. * x - 10.) * ((x * 10. - 10.75) * C4).sin() }
     "Elastic     (O)":  26 : easeOutElastic => if x == 0. || x == 1. { x } else { 2f32.powf(-10. * x) * ((x * 10. - 0.75) * C4).sin() + 1. }
     "Elastic    (IO)":  27 : easeInOutElastic => { let s = ((20. * x - 11.125) * C5).sin(); if x == 0. || x == 1. { x } else if x < 0.5 { -(2f32.powf(20. * x - 10.) * s) / 2. } else { (2f32.powf(-20. * x + 10.) * s) / 2. + 1. } }
     "Bounce     (I) ":  28 : easeInBounce => 1. - Self::easeOutBounce.apply(1. - x)
