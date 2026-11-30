@@ -53,6 +53,7 @@ pub struct RuntimeData {
     pub base_provider_context: BaseProviderContext,
     pub timeline_coroutine_manager: TimelineCoroutineManager,
     pub tracks_holder: TracksHolder,
+    pub player_track: Path<Timed<TrackParentPoint>>,
     pub track_parents: ahash::HashMap<TrackKey, Path<Timed<TrackParentPoint>>>
 }
 impl std::fmt::Debug for RuntimeData {
@@ -97,6 +98,7 @@ impl RuntimeData {
             base_provider_context: BaseProviderContext::default(),
             timeline_coroutine_manager: TimelineCoroutineManager::new(),
             tracks_holder: TracksHolder::new(),
+            player_track: Path::empty(f32::INFINITY),
             track_parents: Default::default(),
         }
     }

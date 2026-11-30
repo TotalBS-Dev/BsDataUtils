@@ -20,7 +20,7 @@ tracing-appender = { version = "0.2.5", optional = true }
 thiserror = "2.0.20"
 tiny-vec = "0.10.1"
 
-tracks_rs = { path = "../../tracks-rs", features = ["json", "debug"] }
-#tracks_rs = { git = "https://github.com/bsq-ports/tracks-rs", features = ["json"], rev = "68bef8b" }
+#tracks_rs = { path = "../../tracks-rs", features = ["json", "debug"] }
+tracks_rs = { git = "https://github.com/bsq-ports/tracks-rs", features = ["json", "debug"], rev = "ee8a765" }
 ahash = "0.8.13"
 
