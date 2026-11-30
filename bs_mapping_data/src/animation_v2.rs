@@ -3,7 +3,7 @@ use ahash::HashMap;
 use serde::{Deserialize, Serialize};
 use crate::animation::{EventType, PointDefinition, PropertiesIter};
 use crate::{vec_or_string, is_value_f, is_value_u};
-use crate::easing::Easing;
+use crate::easing::NoodleEasing;
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
@@ -15,8 +15,8 @@ pub struct AnimateTrackDataV2 {
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
     #[serde(rename = "_easing")]
-    #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
-    pub easing: Easing,
+    #[serde(default = "NoodleEasing::linear", skip_serializing_if = "NoodleEasing::is_linear")]
+    pub easing: NoodleEasing,
     #[serde(rename = "_repeat")]
     #[serde(default, skip_serializing_if = "is_value_u::<0>")]
     pub repeat: u32,
@@ -34,8 +34,8 @@ pub struct AssignPathAnimationDataV2 {
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
     #[serde(rename = "_easing")]
-    #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
-    pub easing: Easing,
+    #[serde(default = "NoodleEasing::linear", skip_serializing_if = "NoodleEasing::is_linear")]
+    pub easing: NoodleEasing,
     #[serde(flatten)]
     pub properties: AnimationV2,
 }
@@ -70,8 +70,8 @@ pub struct AnimateComponentDataV2 {
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
     #[serde(rename = "_easing")]
-    #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
-    pub easing: Easing,
+    #[serde(default = "NoodleEasing::linear", skip_serializing_if = "NoodleEasing::is_linear")]
+    pub easing: NoodleEasing,
     #[serde(flatten)]
     pub components: HashMap<String, HashMap<String, PointDefinition>>
 }

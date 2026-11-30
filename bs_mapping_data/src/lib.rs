@@ -1038,7 +1038,7 @@ pub(crate) mod bool_u8_serde {
     }
 }
 
-pub(crate) mod easing_as_i8 {
+pub(crate) mod easing_as_i16 {
     use super::Easing;
     use serde::de::Error as _;
     use serde::{Deserialize, Deserializer, Serializer};
@@ -1047,14 +1047,14 @@ pub(crate) mod easing_as_i8 {
     where
         S: Serializer,
     {
-        serializer.serialize_i8(i8::from(*easing))
+        serializer.serialize_i16(i16::from(*easing))
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<Easing, D::Error>
     where
         D: Deserializer<'de>,
     {
-        let val = i8::deserialize(deserializer)?;
+        let val = i16::deserialize(deserializer)?;
         Easing::try_from(val).map_err(D::Error::custom)
     }
 }

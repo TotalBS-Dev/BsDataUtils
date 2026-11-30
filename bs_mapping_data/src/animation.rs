@@ -5,9 +5,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize, Serializer, Deserializer};
 use serde::de::{Error, Visitor, SeqAccess};
 use serde::ser::SerializeSeq;
-use crate::animation_v2::{CustomEventDataV2, CustomEventV2, V2PropertyIter};
-use crate::animation_v3::{CustomEventDataV3, CustomEventV3, V3PropertyIter};
-use crate::easing::Easing;
+use crate::easing::NoodleEasing;
 
 /// WARNING:
 /// serializing this is NOT the same as serializing the value of one of the variants.
@@ -66,7 +64,7 @@ impl CustomEvent {
             None => {
                 match self {
                     #[cfg(feature = "v2")]
-                    Self::V2(CustomEventV2 { event: CustomEventDataV2::Unknown(v), .. }) => {
+                    Self::V2(crate::animation_v2::CustomEventV2 { event: crate::animation_v2::CustomEventDataV2::Unknown(v), .. }) => {
                         let s = v.as_object()?
                             .get("_type")?
                             .as_str()?
@@ -74,7 +72,7 @@ impl CustomEvent {
                         Some(MaybeInvalidEventType::Unknown(s))
                     },
                     #[cfg(feature = "v3")]
-                    Self::V3(CustomEventV3 { event: CustomEventDataV3::Unknown(v), .. }) => {
+                    Self::V3(crate::animation_v3::CustomEventV3 { event: crate::animation_v3::CustomEventDataV3::Unknown(v), .. }) => {
                         let s = v.as_object()?
                             .get("t")?
                             .as_str()?
@@ -145,9 +143,9 @@ impl<'a, const N: usize> Iterator for PropertiesIter<'a, N> {
 
 pub enum PropertyIter<'a> {
     #[cfg(feature = "v2")]
-    V2(V2PropertyIter<'a>),
+    V2(crate::animation_v2::V2PropertyIter<'a>),
     #[cfg(feature = "v3")]
-    V3(V3PropertyIter<'a>),
+    V3(crate::animation_v3::V3PropertyIter<'a>),
 }
 
 impl<'a> Iterator for PropertyIter<'a> {
@@ -239,7 +237,7 @@ pub enum PointValue {
 pub struct PointDef {
     pub values: Vec<PointValue>,
     pub time: f32,
-    pub easing: Option<Easing>,
+    pub easing: Option<NoodleEasing>,
     pub spline: Option<Spline>,
 }
 
@@ -326,7 +324,7 @@ impl<'de> Visitor<'de> for PointDefVisitor {
             }),
             PointValue::String(maybe_spline) => {
                 if maybe_spline.starts_with("ease") {
-                    let easing: Easing = maybe_spline.parse().map_err(|e| A::Error::custom(e))?;
+                    let easing: NoodleEasing = maybe_spline.parse().map_err(|e| A::Error::custom(e))?;
 
                     let time: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
 
@@ -354,7 +352,7 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                             spline: Some(spline),
                         }),
                         PointValue::String(s) => {
-                            let easing: Easing = s.parse().map_err(|e| A::Error::custom(e))?;
+                            let easing: NoodleEasing = s.parse().map_err(|e| A::Error::custom(e))?;
 
                             let p: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
                             if values.is_empty() {

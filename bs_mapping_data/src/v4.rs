@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::easing::Easing;
 use super::{ArcMidAnchorMode, Color, CutDirection, SpawnRotationExecutionTime};
-use super::{bool_u8_serde, easing_as_i8};
+use super::{bool_u8_serde, easing_as_i16};
 use super::{is_value_f, is_value_i, is_value_u};
 use crate::v2_v3_v4::{LightEventTypeV2, LightEventValueV2};
 use crate::v3_v4::DistributionType;
@@ -209,7 +209,7 @@ pub struct NJSEventDataV4 {
     #[serde(rename = "p", with = "bool_u8_serde")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub extend: bool,
-    #[serde(rename = "e", with = "easing_as_i8")]
+    #[serde(rename = "e", with = "easing_as_i16")]
     #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub easing: Easing,
     #[serde(rename = "d")]
@@ -460,7 +460,7 @@ pub struct LightColorEventBoxV4 {
     #[serde(with = "bool_u8_serde")]
     pub affects_first: bool,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
 }
 impl Default for LightColorEventBoxV4 {
@@ -485,7 +485,7 @@ pub struct LightColorEventV4 {
     pub transition_type: TransitionType,
     #[serde(rename = "e")]
     #[serde(default)]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "c")]
     #[serde(default)]
@@ -522,7 +522,7 @@ pub struct LightRotationEventBoxV4 {
     #[serde(with = "bool_u8_serde")]
     pub affects_first: bool,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "a")]
     pub axis: EventAxis,
@@ -553,7 +553,7 @@ pub struct LightRotationEventV4 {
     #[serde(rename = "p")]
     pub transition_type: TransitionType,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "r")]
     pub magnitude: f32,
@@ -591,7 +591,7 @@ pub struct LightTranslationEventBoxV4 {
     #[serde(with = "bool_u8_serde")]
     pub affects_first: bool,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "a")]
     pub axis: EventAxis,
@@ -622,7 +622,7 @@ pub struct LightTranslationEventV4 {
     #[serde(rename = "p")]
     pub transition_type: TransitionType,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "t")]
     pub magnitude: f32,
@@ -645,7 +645,7 @@ pub struct FxEventBoxV4 {
     #[serde(with = "bool_u8_serde")]
     pub affects_first: bool,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
 }
 impl Default for FxEventBoxV4 {
@@ -669,7 +669,7 @@ pub struct FloatFxEventV4 {
     #[serde(rename = "p")]
     pub transition_type: TransitionType,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "v")]
     pub value: f32,

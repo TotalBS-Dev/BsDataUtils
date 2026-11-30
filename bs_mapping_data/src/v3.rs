@@ -11,7 +11,7 @@ use crate::{
     ArcMidAnchorMode, Color, CutDirection, MapVersion, Sentinel, SpawnRotationAngle,
     SpawnRotationExecutionTime,
 };
-use crate::{bool_u8_serde, easing_as_i8};
+use crate::{bool_u8_serde, easing_as_i16};
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -381,7 +381,7 @@ pub struct LightColorEventBoxV3 {
     #[serde(with = "bool_u8_serde")]
     pub brightness_distribution_affects_first: bool,
     #[serde(rename = "i")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub brightness_distribution_easing: Easing,
     #[serde(rename = "e")]
@@ -430,7 +430,7 @@ pub struct LightRotationEventBoxV3 {
     #[serde(with = "bool_u8_serde")]
     pub rotation_distribution_affects_first: bool,
     #[serde(rename = "i")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub rotation_distribution_easing: Easing,
     #[serde(rename = "a")]
@@ -452,7 +452,7 @@ pub struct LightRotationEventV3 {
     #[serde(rename = "p")]
     pub transition_type: TransitionType,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     /// Rotation in degrees
     #[serde(rename = "r")]
@@ -482,7 +482,7 @@ pub struct LightTranslationEventBoxV3 {
     #[serde(with = "bool_u8_serde")]
     pub gap_distribution_affects_first: bool,
     #[serde(rename = "i")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     #[serde(default = "Easing::linear", skip_serializing_if = "Easing::is_linear")]
     pub gap_distribution_easing: Easing,
     #[serde(rename = "a")]
@@ -504,7 +504,7 @@ pub struct LightTranslationEventV3 {
     #[serde(rename = "p")]
     pub transition_type: TransitionType,
     #[serde(rename = "e")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "t")]
     pub magnitude: f32,
@@ -529,7 +529,7 @@ pub struct VfxEventBoxV3 {
     #[serde(with = "bool_u8_serde")]
     pub fx_distribution_affects_first: bool,
     #[serde(rename = "i")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "l")]
     pub float_fx_event_metadata_indices: Vec<u32>,
@@ -562,7 +562,7 @@ pub struct VfxEventV3 {
     #[serde(rename = "p")]
     pub transition_type: TransitionType,
     #[serde(rename = "i")]
-    #[serde(with = "easing_as_i8")]
+    #[serde(with = "easing_as_i16")]
     pub easing: Easing,
     #[serde(rename = "v")]
     pub value: f32,
