@@ -73,6 +73,9 @@ const C4: f32 = (2. * PI) / 3.;
 const C5: f32 = (2. * PI) / 4.5;
 const N1: f32 = 7.5625;
 const D1: f32 = 2.75;
+const S1: f32 = 1. / 1023.;
+const S2: f32 = 1024. / 1023.;
+const S3: f32 = 512. / 1023.;
 
 easing! {x
     "Step           ":  -1 : easeStep => if x >= 1. { 1. } else { 0. }
@@ -92,9 +95,9 @@ easing! {x
     "Quint      (I) ":  13 : easeInQuint => x.powi(5)
     "Quint       (O)":  14 : easeOutQuint => 1. - (1. - x).powi(5)
     "Quint      (IO)":  15 : easeInOutQuint => if x < 0.5 { 16. * x.powi(5) } else { 1. - (-2. * x + 2.).powi(5) / 2. }
-    "Expo       (I) ":  16 : easeInExpo => if x == 0. { x } else { 2f32.powf(10. * x - 10.) }
-    "Expo        (O)":  17 : easeOutExpo => if x == 1. { x } else { 1. - 2f32.powf(-10. * x) }
-    "Expo       (IO)":  18 : easeInOutExpo => if x == 0. || x == 1. { x } else if x < 0.5 { 2f32.powf(20. * x - 10.) / 2. } else { (2. - 2f32.powf(-20. * x + 10.)) / 2. }
+    "Expo       (I) ":  16 : easeInExpo => if x <= 0.0 { x } else { 2f32.powf(10. * x) * S1 - S1 }
+    "Expo        (O)":  17 : easeOutExpo => if x > 1. { x } else { S2 - S2 * 2f32.powf(-10. * x) }
+    "Expo       (IO)":  18 : easeInOutExpo => if x > 1. { x } else { let x = x * 20. - 10.; if x < 0. { 0.5 - (S3 - S3 * 2f32.powf(x)) } else { 0.5 + (S3 - S3 * 2f32.powf(-x)) } }
     "Circ       (I) ":  19 : easeInCirc => 1. - (1. - x.powi(2)).sqrt()
     "Circ        (O)":  20 : easeOutCirc => (1. - (x - 1.).powi(2)).sqrt()
     "Circ       (IO)":  21 : easeInOutCirc => if x < 0.5 { (1. - (1. - (2. * x).powi(2)).sqrt()) / 2. } else { ((1. - (-2. * x + 2.).powi(2)).sqrt() + 1.) / 2. }
