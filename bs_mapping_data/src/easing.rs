@@ -184,14 +184,11 @@ easing! {Easing, x
 }
 
 easing! {NoodleEasing, x
-    "Step        ": easeStep => x.floor()
     "Linear      ": easeLinear => x
+    "Step        ": easeStep => x.floor()
     "Quad    (I )": easeInQuad => Easing::easeInQuad.apply(x)
     "Quad    ( O)": easeOutQuad => Easing::easeOutQuad.apply(x)
     "Quad    (IO)": easeInOutQuad => Easing::easeInOutQuad.apply(x)
-    "Sine    (I )": easeInSine => Easing::easeInSine.apply(x)
-    "Sine    ( O)": easeOutSine => Easing::easeOutSine.apply(x)
-    "Sine    (IO)": easeInOutSine => Easing::easeInOutSine.apply(x)
     "Cubic   (I )": easeInCubic => Easing::easeInCubic.apply(x)
     "Cubic   ( O)": easeOutCubic => Easing::easeOutCubic.apply(x)
     "Cubic   (IO)": easeInOutCubic => Easing::easeInOutCubic.apply(x)
@@ -201,19 +198,22 @@ easing! {NoodleEasing, x
     "Quint   (I )": easeInQuint => Easing::easeInQuint.apply(x)
     "Quint   ( O)": easeOutQuint => Easing::easeOutQuint.apply(x)
     "Quint   (IO)": easeInOutQuint => Easing::easeInOutQuint.apply(x)
-    "Expo    (I )": easeInExpo => Easing::easeInExpo.apply(x)
-    "Expo    ( O)": easeOutExpo => Easing::easeOutExpo.apply(x)
-    "Expo    (IO)": easeInOutExpo => Easing::easeInOutExpo.apply(x)
+    "Sine    (I )": easeInSine => Easing::easeInSine.apply(x)
+    "Sine    ( O)": easeOutSine => Easing::easeOutSine.apply(x)
+    "Sine    (IO)": easeInOutSine => Easing::easeInOutSine.apply(x)
     "Circ    (I )": easeInCirc => Easing::easeInCirc.apply(x)
     "Circ    ( O)": easeOutCirc => Easing::easeOutCirc.apply(x)
     "Circ    (IO)": easeInOutCirc => Easing::easeInOutCirc.apply(x)
+    "Expo    (I )": easeInExpo => Easing::easeInExpo.apply(x)
+    "Expo    ( O)": easeOutExpo => Easing::easeOutExpo.apply(x)
+    "Expo    (IO)": easeInOutExpo => Easing::easeInOutExpo.apply(x)
 
-    "Back    (I) ": easeInBack => (x*x*x) - (x * (x * PI).sin())
-    "Back     (O)": easeOutBack => { let x = 1. - x; 1. - ((x*x*x) - (x * (x * PI).sin())) }
-    "Back    (IO)": easeInOutBack => if x < 0.5 { let x = 2. * x; 0.5 * ((x*x*x) - x * (x * PI).sin()) } else { let x = 1. - ((2. * x) - 1.); (0.5 * (1. - ((x * x * x) - (x * (x * PI).sin())))) + 0.5 }
     "Elastic (I) ": easeInElastic => (13. * FRAC_PI_2 * x).sin() * (10. * (x - 1.)).exp2()
     "Elastic  (O)": easeOutElastic => ((-13. * FRAC_PI_2 * (x + 1.)).sin() * (-10. * x).exp2()) + 1.
     "Elastic (IO)": easeInOutElastic => if x < 0.5 { 0.5 * (13. * FRAC_PI_2 * (2. * x)).sin() * (10. * ((2. * x) - 1.)).exp2() } else { 0.5 * (((-13. * FRAC_PI_2 * (2. * x)).sin() * (-10. * ((2. * x) - 1.)).exp2()) + 2.) }
+    "Back    (I) ": easeInBack => (x*x*x) - (x * (x * PI).sin())
+    "Back     (O)": easeOutBack => { let x = 1. - x; 1. - ((x*x*x) - (x * (x * PI).sin())) }
+    "Back    (IO)": easeInOutBack => if x < 0.5 { let x = 2. * x; 0.5 * ((x*x*x) - x * (x * PI).sin()) } else { let x = 1. - ((2. * x) - 1.); (0.5 * (1. - ((x * x * x) - (x * (x * PI).sin())))) + 0.5 }
     "Bounce  (I) ": easeInBounce => 1. - Self::easeOutBounce.apply(1. - x)
     "Bounce   (O)": easeOutBounce => {
         let mut y = (121. / 16.) * x * x;
