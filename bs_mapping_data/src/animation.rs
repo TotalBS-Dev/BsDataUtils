@@ -5,6 +5,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize, Serializer, Deserializer};
 use serde::de::{Error, Visitor, SeqAccess};
 use serde::ser::SerializeSeq;
+use smallvec::SmallVec;
 use crate::easing::NoodleEasing;
 
 /// WARNING:
@@ -235,7 +236,7 @@ pub enum PointValue {
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone)]
 pub struct PointDef {
-    pub values: Vec<PointValue>,
+    pub values: SmallVec<[PointValue; 4]>,
     pub time: f32,
     pub easing: Option<NoodleEasing>,
     pub spline: Option<Spline>,
@@ -245,7 +246,7 @@ pub struct PointDef {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PlainPointDef {
-    pub values: Vec<PointValue>,
+    pub values: SmallVec<[PointValue; 4]>,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -254,7 +255,7 @@ pub struct PlainPointDef {
 pub enum PointDefinition {
     Reference(String),
     SinglePoint(PlainPointDef),
-    Points(Vec<PointDef>),
+    Points(SmallVec<[PointDef; 3]>),
 }
 
 impl Serialize for PointDef {
@@ -302,10 +303,11 @@ impl<'de> Visitor<'de> for PointDefVisitor {
     where
         A: SeqAccess<'de>,
     {
-        let mut values = if let Some(l) = seq.size_hint() {
-            Vec::with_capacity(l)
+        // 7 = up to 4 points, time, easing, and spline all fit on stack.
+        let mut values: SmallVec<[_; 7]> = if let Some(l) = seq.size_hint() {
+            SmallVec::with_capacity(l)
         } else {
-            Vec::new()
+            SmallVec::new()
         };
         while let Some(v) = seq.next_element()? {
             values.push(v);
@@ -316,12 +318,14 @@ impl<'de> Visitor<'de> for PointDefVisitor {
             return Err(A::Error::custom("Invalid Point definition structure"));
         }
         match &p {
-            PointValue::F32(time) => Ok(PointDef {
-                values,
-                time: *time,
-                easing: None,
-                spline: None,
-            }),
+            PointValue::F32(time) => {
+                Ok(PointDef {
+                    values: values.into_iter().collect(),
+                    time: *time,
+                    easing: None,
+                    spline: None,
+                })
+            },
             PointValue::String(maybe_spline) => {
                 if maybe_spline.starts_with("ease") {
                     let easing: NoodleEasing = maybe_spline.parse().map_err(|e| A::Error::custom(e))?;
@@ -330,7 +334,7 @@ impl<'de> Visitor<'de> for PointDefVisitor {
 
                     match &time {
                         PointValue::F32(time) => Ok(PointDef {
-                            values,
+                            values: values.into_iter().collect(),
                             time: *time,
                             easing: Some(easing),
                             spline: None,
@@ -345,12 +349,14 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                         return Err(A::Error::custom("Invalid Point definition structure"));
                     }
                     match &p {
-                        PointValue::F32(time) => Ok(PointDef {
-                            values,
-                            time: *time,
-                            easing: None,
-                            spline: Some(spline),
-                        }),
+                        PointValue::F32(time) => {
+                            Ok(PointDef {
+                                values: values.into_iter().collect(),
+                                time: *time,
+                                easing: None,
+                                spline: Some(spline),
+                            })
+                        },
                         PointValue::String(s) => {
                             let easing: NoodleEasing = s.parse().map_err(|e| A::Error::custom(e))?;
 
@@ -359,12 +365,14 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                                 return Err(A::Error::custom("Invalid Point definition structure"));
                             }
                             match &p {
-                                PointValue::F32(time) => Ok(PointDef {
-                                    values,
-                                    time: *time,
-                                    easing: Some(easing),
-                                    spline: Some(spline),
-                                }),
+                                PointValue::F32(time) => {
+                                    Ok(PointDef {
+                                        values: values.into_iter().collect(),
+                                        time: *time,
+                                        easing: Some(easing),
+                                        spline: Some(spline),
+                                    })
+                                },
                                 _ => Err(A::Error::custom("Point definition expected a time float value"))
                             }
                         }

@@ -1,6 +1,6 @@
 use crate::default_f;
 use serde::{Deserialize, Serialize};
-
+use smallvec::SmallVec;
 use super::easing::Easing;
 use super::{ArcMidAnchorMode, Color, CutDirection, SpawnRotationExecutionTime};
 use super::{bool_u8_serde, easing_as_i16};
@@ -372,7 +372,7 @@ pub struct KeywordEventV4 {
     #[serde(rename = "k")]
     pub keyword: String,
     #[serde(rename = "e")]
-    pub event_types: Vec<KeywordEventLane>,
+    pub event_types: SmallVec<[KeywordEventLane; 4]>,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]

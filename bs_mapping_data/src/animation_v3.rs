@@ -1,16 +1,17 @@
 use std::ops::Not;
 use crate::{is_value_f, is_value_u};
-use crate::vec_or_string;
+use crate::smallvec_or_string;
 use ahash::HashMap;
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
 use crate::animation::{EventType, PointDefinition, PropertiesIter};
 use crate::easing::NoodleEasing;
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AnimateTrackDataV3 {
-    #[serde(with = "vec_or_string")]
-    pub track: Vec<String>,
+    #[serde(with = "smallvec_or_string")]
+    pub track: SmallVec<[String; 3]>,
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
     #[serde(default = "NoodleEasing::linear", skip_serializing_if = "NoodleEasing::is_linear")]
@@ -24,8 +25,8 @@ pub struct AnimateTrackDataV3 {
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AssignPathAnimationDataV3 {
-    #[serde(with = "vec_or_string")]
-    pub track: Vec<String>,
+    #[serde(with = "smallvec_or_string")]
+    pub track: SmallVec<[String; 3]>,
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
     #[serde(default = "NoodleEasing::linear", skip_serializing_if = "NoodleEasing::is_linear")]
@@ -38,7 +39,7 @@ pub struct AssignPathAnimationDataV3 {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssignTrackParentDataV3 {
-    pub children_tracks: Vec<String>,
+    pub children_tracks: SmallVec<[String; 3]>,
     pub parent_track: String,
     #[serde(default, skip_serializing_if = "Not::not")]
     pub world_position_stays: bool,

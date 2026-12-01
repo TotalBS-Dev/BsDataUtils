@@ -1089,3 +1089,35 @@ pub(crate) mod vec_or_string {
         })
     }
 }
+
+pub(crate) mod smallvec_or_string {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use smallvec::SmallVec;
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum VecOrStr<const N: usize> {
+        Str(String),
+        Vec(SmallVec<[String; N]>),
+    }
+
+    pub fn serialize<S>(values: &[String], serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match values {
+            [single] => serializer.serialize_str(single),
+            _ => values.serialize(serializer),
+        }
+    }
+
+    pub fn deserialize<'de, D, const N: usize>(deserializer: D) -> Result<SmallVec<[String; N]>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(match VecOrStr::deserialize(deserializer)? {
+            VecOrStr::Str(s) => { let mut v = SmallVec::new(); v.push(s); v },
+            VecOrStr::Vec(v) => v,
+        })
+    }
+}

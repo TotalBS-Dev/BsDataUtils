@@ -1,16 +1,17 @@
 use std::ops::Not;
 use ahash::HashMap;
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
 use crate::animation::{EventType, PointDefinition, PropertiesIter};
-use crate::{vec_or_string, is_value_f, is_value_u};
+use crate::{smallvec_or_string, is_value_f, is_value_u};
 use crate::easing::NoodleEasing;
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AnimateTrackDataV2 {
     #[serde(rename = "_track")]
-    #[serde(with = "vec_or_string")]
-    pub track: Vec<String>,
+    #[serde(with = "smallvec_or_string")]
+    pub track: SmallVec<[String; 3]>,
     #[serde(rename = "_duration")]
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
@@ -28,8 +29,8 @@ pub struct AnimateTrackDataV2 {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AssignPathAnimationDataV2 {
     #[serde(rename = "_track")]
-    #[serde(with = "vec_or_string")]
-    pub track: Vec<String>,
+    #[serde(with = "smallvec_or_string")]
+    pub track: SmallVec<[String; 3]>,
     #[serde(rename = "_duration")]
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
