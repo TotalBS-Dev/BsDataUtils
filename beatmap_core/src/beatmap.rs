@@ -353,7 +353,6 @@ pub trait GameObject<ObjectSource> {
 
         for t in self.tracks() {
             if let Some(parent_mat) = data.get_parent_track_matrix(now, normal_time, *t) {
-                println!("track has parent");
                 m *= parent_mat;
             }
         }
