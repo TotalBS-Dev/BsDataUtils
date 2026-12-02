@@ -17,7 +17,9 @@ use tracks_rs::animation::timeline_coroutine_manager::TimelineCoroutineManager;
 use tracks_rs::animation::tracks_holder::{TrackKey, TracksHolder};
 
 pub use tracks_rs;
+use tracks_rs::base_value::BaseValue;
 pub use beatmap_core_proc as proc;
+use bs_mapping_data::animation::PlayerObjectTarget;
 use crate::beatmap::TrackList;
 use crate::paths::{Now, Path, Point, TimeSpan, Timed};
 
@@ -33,6 +35,7 @@ pub struct BeatmapController<ObjectSource> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TrackParentPoint {
     pub parent: Option<TrackKey>,
+    pub wp_stays: bool,
 }
 timed!(point TrackParentPoint: Option<TrackKey>);
 impl Point for TrackParentPoint {
@@ -40,6 +43,18 @@ impl Point for TrackParentPoint {
         self.parent
     }
 }
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PlayerTrackParentPoint {
+    pub parent: Option<TrackKey>,
+}
+timed!(point PlayerTrackParentPoint: Option<TrackKey>);
+impl Point for PlayerTrackParentPoint {
+    fn interpolate(&self, _next: &Self, _span: TimeSpan, _runtime_data: &RuntimeData) -> Self::State {
+        self.parent
+    }
+}
+
 
 #[derive(Clone)]
 pub struct RuntimeData {
@@ -53,7 +68,7 @@ pub struct RuntimeData {
     pub base_provider_context: BaseProviderContext,
     pub timeline_coroutine_manager: TimelineCoroutineManager,
     pub tracks_holder: TracksHolder,
-    pub player_track: Path<Timed<TrackParentPoint>>,
+    pub player_tracks: ahash::HashMap<PlayerObjectTarget, Path<Timed<PlayerTrackParentPoint>>>,
     pub track_parents: ahash::HashMap<TrackKey, Path<Timed<TrackParentPoint>>>
 }
 impl std::fmt::Debug for RuntimeData {
@@ -98,7 +113,7 @@ impl RuntimeData {
             base_provider_context: BaseProviderContext::default(),
             timeline_coroutine_manager: TimelineCoroutineManager::new(),
             tracks_holder: TracksHolder::new(),
-            player_track: Path::empty(f32::INFINITY),
+            player_tracks: Default::default(),
             track_parents: Default::default(),
         }
     }
@@ -202,6 +217,33 @@ impl RuntimeData {
         delta_s * self.njs
     }
 
+    pub fn get_player_track_matrix(&self, now: Now, part: &PlayerObjectTarget) -> Option<Mat4> {
+        let parent_path = self.player_tracks.get(part)?;
+        let track_id = parent_path.animate(now, self)?;
+        let track = self.tracks_holder.get_track(track_id)?;
+        let mut m = Mat4::IDENTITY;
+        if let Some(BaseValue::Vector3(pos)) = track.properties.position.get_value() {
+            m += Mat4::from_translation(pos);
+        }
+        if let Some(BaseValue::Quaternion(rot)) = track.properties.rotation.get_value() {
+            m *= Mat4::from_quat(rot);
+        }
+        if let Some(BaseValue::Vector3(pos)) = track.properties.offset_position.get_value() {
+            m *= Mat4::from_translation(pos)
+        }
+        if let Some(BaseValue::Quaternion(rot)) = track.properties.local_rotation.get_value() {
+            m *= Mat4::from_quat(rot);
+        }
+        if let Some(BaseValue::Vector3(pos)) = track.properties.local_position.get_value() {
+            m *= Mat4::from_translation(pos)
+        }
+        if let Some(BaseValue::Vector3(scale)) = track.properties.scale.get_value() {
+            m *= Mat4::from_scale(scale);
+        }
+
+        Some(m)
+    }
+
     pub fn get_parent_track_matrix(&self, now: Now, lifetime: f32, this_id: TrackKey) -> Option<Mat4> {
         let parent_path = self.track_parents.get(&this_id)?;
         let parent_id = parent_path.animate(now, &self)?;
@@ -215,8 +257,14 @@ impl RuntimeData {
         if let Some(rotation) = track.get_rotation(lifetime, &self.base_provider_context) {
             m *= Mat4::from_quat(rotation);
         }
+        if let Some(pos) = track.get_offset_position(lifetime, &self.base_provider_context) {
+            m *= Mat4::from_translation(pos);
+        }
         if let Some(local_rotation) = track.get_local_rotation(lifetime, &self.base_provider_context) {
             m *= Mat4::from_quat(local_rotation);
+        }
+        if let Some(local_position) = track.get_local_position(lifetime, &self.base_provider_context) {
+            m *= Mat4::from_translation(local_position);
         }
         if let Some(scale) = track.get_scale(lifetime, &self.base_provider_context) {
             m *= Mat4::from_scale(scale);

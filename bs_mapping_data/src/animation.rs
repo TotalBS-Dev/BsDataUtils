@@ -29,6 +29,22 @@ pub enum EventType {
     AnimateComponent,
 }
 
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PlayerObjectTarget {
+    #[default]
+    Root,
+    Head,
+    LeftHand,
+    RightHand,
+    #[serde(untagged)]
+    Unknown(String),
+}
+impl PlayerObjectTarget {
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::Root)
+    }
+}
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone)]

@@ -4,7 +4,7 @@ use crate::smallvec_or_string;
 use ahash::HashMap;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
-use crate::animation::{EventType, PointDefinition, PropertiesIter};
+use crate::animation::{EventType, PlayerObjectTarget, PointDefinition, PropertiesIter};
 use crate::easing::NoodleEasing;
 
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -49,7 +49,8 @@ pub struct AssignTrackParentDataV3 {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AssignPlayerToTrackDataV3 {
     pub track: String,
-    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "PlayerObjectTarget::is_default")]
+    pub target: PlayerObjectTarget,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
