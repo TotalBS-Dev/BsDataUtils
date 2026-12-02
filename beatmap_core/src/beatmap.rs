@@ -649,6 +649,7 @@ pub struct ColorNote<ObjectSource> {
     pub lane_rotation_deg: f32,
     pub dissolve: f32,
     pub index: u32,
+    pub fake: bool,
 
     pub custom_data: NoteCustomData,
 

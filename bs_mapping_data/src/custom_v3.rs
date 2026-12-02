@@ -3,7 +3,7 @@ use std::ops::{Deref, DerefMut, Not};
 use serde::{Deserialize, Serialize};
 use crate::animation_v3::{AnimationV3, CustomEventV3};
 use crate::custom_data::{ColorVec4, OptVec2, OptVec3, RotationVec3};
-
+use crate::v3::{BombNoteV3, ChainV3, ColorNoteV3, ObstacleV3};
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -11,6 +11,16 @@ use crate::custom_data::{ColorVec4, OptVec2, OptVec3, RotationVec3};
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct BeatmapFileCustomDataV3 {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fake_color_notes: Vec<ColorNoteV3>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fake_bomb_notes: Vec<BombNoteV3>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fake_obstacles: Vec<ObstacleV3>,
+    #[serde(rename = "fakeBurstSliders")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fake_chains: Vec<ChainV3>,
+
     #[cfg(feature = "tracks")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point_definitions: Option<ahash::HashMap<String, serde_json::Value>>,

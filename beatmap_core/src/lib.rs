@@ -223,7 +223,7 @@ impl RuntimeData {
         let track = self.tracks_holder.get_track(track_id)?;
         let mut m = Mat4::IDENTITY;
         if let Some(BaseValue::Vector3(pos)) = track.properties.position.get_value() {
-            m += Mat4::from_translation(pos);
+            m *= Mat4::from_translation(pos);
         }
         if let Some(BaseValue::Quaternion(rot)) = track.properties.rotation.get_value() {
             m *= Mat4::from_quat(rot);
