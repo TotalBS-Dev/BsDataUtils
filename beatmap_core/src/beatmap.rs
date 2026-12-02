@@ -253,9 +253,9 @@ pub trait GameObject<ObjectSource> {
         if (s..d).contains(&now.beat) {
 
             let dur = self.duration();
-            let (_, jd) = data.jumps(self.custom_njs_offset());
             let mut njs = self.custom_njs().unwrap_or(data.njs);
             if njs == 0. { njs = 16. }
+            let (_, jd) = data.jumps(njs, self.custom_njs_offset());
             let half_jump_distance = jd / 2.0;
             let reaction_time = half_jump_distance / njs;
             let object_time = data.beat_to_seconds(b);
@@ -318,9 +318,9 @@ pub trait GameObject<ObjectSource> {
         let b = self.beat();
         let dur = self.duration();
 
-        let (_, jd) = data.jumps(self.custom_njs_offset());
         let mut njs = self.custom_njs().unwrap_or(data.njs);
         if njs == 0. { njs = 16. }
+        let (_, jd) = data.jumps(njs, self.custom_njs_offset());
         let half_jump_distance = jd / 2.0;
         let reaction_time = half_jump_distance / njs;
 
