@@ -12,6 +12,7 @@ use crate::easing::NoodleEasing;
 /// serializing this is NOT the same as serializing the value of one of the variants.
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum CustomEvent {
     #[cfg(feature = "v2")]
     V2(crate::animation_v2::CustomEventV2),
@@ -121,6 +122,7 @@ impl From<crate::animation_v3::CustomEventV3> for CustomEvent {
 /// serializing this is NOT the same as serializing the value of one of the variants.
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum Animation {
     #[cfg(feature = "v2")]
     V2(crate::animation_v2::AnimationV2),
@@ -268,6 +270,7 @@ pub struct PlainPointDef {
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
 pub enum PointDefinition {
     Reference(String),
     SinglePoint(PlainPointDef),
@@ -344,7 +347,7 @@ impl<'de> Visitor<'de> for PointDefVisitor {
             },
             PointValue::String(maybe_spline) => {
                 if maybe_spline.starts_with("ease") {
-                    let easing: NoodleEasing = maybe_spline.parse().map_err(|e| A::Error::custom(e))?;
+                    let easing: NoodleEasing = maybe_spline.parse().map_err(A::Error::custom)?;
 
                     let time: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
 
@@ -358,7 +361,7 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                         _ => Err(A::Error::custom("Point definition expected a time float value before easing value"))
                     }
                 } else {
-                    let spline: Spline = maybe_spline.parse().map_err(|e| A::Error::custom(e))?;
+                    let spline: Spline = maybe_spline.parse().map_err(A::Error::custom)?;
 
                     let p: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
                     if values.is_empty() {
@@ -374,7 +377,7 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                             })
                         },
                         PointValue::String(s) => {
-                            let easing: NoodleEasing = s.parse().map_err(|e| A::Error::custom(e))?;
+                            let easing: NoodleEasing = s.parse().map_err(A::Error::custom)?;
 
                             let p: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
                             if values.is_empty() {

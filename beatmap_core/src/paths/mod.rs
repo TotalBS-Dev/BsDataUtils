@@ -224,6 +224,7 @@ pub trait Timeable: PrivateTimeable<Self::Data> {
     fn data_mut(&mut self) -> &mut <Self as Timeable>::Data;
 
     /// for Events, this is used to get a Point list to be used for interpolations
+    #[allow(clippy::type_complexity)]
     fn get_points<'e>(
         &'e self,
         previous: &Self,
@@ -315,6 +316,7 @@ pub struct CacheableTimed<E: Event> {
     // Box requires an allocation, but only requires it once, and gives the benefit
     // of a smaller struct and faster reading when not looking up cache.
     // Whether this is actually more useful is entirely dependent on the size of E::Point.
+    #[allow(clippy::type_complexity)]
     cache: OnceCell<Box<[(f32, E::Point)]>>,
 }
 
@@ -547,7 +549,7 @@ impl<T: Timeable<Data: Event>> Animator<T> for EventAnimator<T::Data> {
                 let points: SmallVec<[_; 8]> = b_points
                     .into_iter()
                     .filter(|(beat, _)| *beat <= cutoff)
-                    .chain(c_points.into_iter())
+                    .chain(c_points)
                     .map(|(beat, data)| Timed::new(data, beat))
                     .collect();
 
@@ -876,7 +878,7 @@ impl<'d, C: Cascader> Drop for TimedSliceMut<'d, C> {
 }
 
 impl<C: Cascader> Path<C> {
-    pub fn new(last_beat: f32) -> UninitializedPath<C> {
+    pub fn build(last_beat: f32) -> UninitializedPath<C> {
         UninitializedPath::new(last_beat)
     }
 
@@ -976,7 +978,7 @@ impl<C: Cascader> Path<C> {
 }
 
 impl<C: Cascader> PathSet<C> {
-    pub fn new(paths: usize, last_beat: f32) -> UninitializedPathSet<C> {
+    pub fn build(paths: usize, last_beat: f32) -> UninitializedPathSet<C> {
         UninitializedPathSet::new(paths, last_beat)
     }
 

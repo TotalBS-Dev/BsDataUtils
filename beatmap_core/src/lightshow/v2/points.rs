@@ -244,7 +244,7 @@ pub struct RingRotationPoint {
 }
 
 impl Point for RingRotationPoint {
-    fn interpolate(&self, next: &Self, span: TimeSpan, rt: &RuntimeData) -> Self::State {
+    fn interpolate(&self, _next: &Self, _span: TimeSpan, _rt: &RuntimeData) -> Self::State {
         todo!()
     }
 }
@@ -265,7 +265,7 @@ timed!(event RingRotationEvent: RingRotationPointValue);
 
 impl CascadingUpdate for RingRotationEvent {
     type CascadeReferenceData = [f32];
-    fn cascade(&mut self, beat: f32, previous: &Self, previous_beat: f32, data: &[f32]) {
+    fn cascade(&mut self, _beat: f32, _previous: &Self, _previous_beat: f32, _data: &[f32]) {
         todo!()
     }
 }

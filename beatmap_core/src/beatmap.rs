@@ -452,10 +452,10 @@ pub trait GameObject<ObjectSource> {
             base_rot
         };
 
-        if self.affected_by_scale() {
-            if let Some(val) = tracks.get_scale(normal_time, &data.base_provider_context) {
-                m *= Mat4::from_scale(val);
-            }
+        if self.affected_by_scale()
+            && let Some(val) = tracks.get_scale(normal_time, &data.base_provider_context)
+        {
+            m *= Mat4::from_scale(val);
         }
         if let Some(val) = tracks.get_local_rotation(normal_time, &data.base_provider_context) {
             m *= Mat4::from_quat(val);

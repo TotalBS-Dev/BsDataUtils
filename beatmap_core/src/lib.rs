@@ -246,7 +246,7 @@ impl RuntimeData {
 
     pub fn get_parent_track_matrix(&self, now: Now, lifetime: f32, this_id: TrackKey) -> Option<Mat4> {
         let parent_path = self.track_parents.get(&this_id)?;
-        let parent_id = parent_path.animate(now, &self)?;
+        let parent_id = parent_path.animate(now, self)?;
         let mut m = self.get_parent_track_matrix(now, lifetime, parent_id).unwrap_or_default();
         let parent_track = self.tracks_holder.get_track(parent_id)?;
         let track = TrackList::from_tracks(vec![parent_track]);
@@ -342,6 +342,7 @@ impl UnityRandom {
         s
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn next<T: UnityRandomType>(&mut self) -> T {
         T::next(self)
     }
@@ -378,7 +379,7 @@ impl UnityRandomType for u32 {
         if a >= b { return a };
         let t = Self::next(u);
         let range = b - a;
-        a + ((t & 0xFFFFFFFF) % range)
+        a + (t % range)
     }
 }
 
