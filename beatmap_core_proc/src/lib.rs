@@ -1,8 +1,7 @@
-use proc_macro2::{TokenTree, TokenStream, Delimiter};
-use quote::{quote, TokenStreamExt};
+use proc_macro2::TokenTree;
+use quote::quote;
 use syn::parse::{Parse, ParseStream};
-use syn::{bracketed, parenthesized, parse_macro_input, Error, Token, parse_quote, Type, ImplItemFn, braced, ImplItem};
-use syn::spanned::Spanned;
+use syn::{bracketed, parenthesized, parse_macro_input, Error, Token};
 
 struct RawHexValue {
     r: f32,

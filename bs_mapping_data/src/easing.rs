@@ -53,9 +53,9 @@ macro_rules! easing {
             }
 
             #[cfg(feature = "beatcraft")]
-            pub fn iter_all() -> impl Iterator<Item = (&'static str, Self)> {
+            pub fn iter_all() -> impl Iterator<Item = Self> {
                 [
-                    $( ($display, Self::$name) ),*
+                    $( Self::$name ),*
                 ].into_iter()
             }
 
@@ -118,9 +118,9 @@ macro_rules! easing {
             }
 
             #[cfg(feature = "beatcraft")]
-            pub fn iter_all() -> impl Iterator<Item = (&'static str, Self)> {
+            pub fn iter_all() -> impl Iterator<Item = Self> {
                 [
-                    $( ($display, Self::$name) ),*
+                    $( Self::$name ),*
                 ].into_iter()
             }
 
