@@ -20,6 +20,11 @@ pub enum LightEventTypeV2 {
     BillieRight = 11,
 }
 convert_int! { LightEventTypeV2: 0..=4 | 6 | 7 | 10 | 11 }
+impl LightEventTypeV2 {
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::BackLasers)
+    }
+}
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]

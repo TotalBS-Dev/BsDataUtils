@@ -5,7 +5,7 @@ use super::easing::Easing;
 use super::{ArcMidAnchorMode, Color, CutDirection, SpawnRotationExecutionTime};
 use super::{bool_u8_serde, easing_as_i16};
 use super::{is_value_f, is_value_i, is_value_u};
-use crate::v2_v3_v4::{LightEventTypeV2, LightEventValueV2};
+use crate::v2_v3_v4::{GagaSideV2, HydraulicsTypeV2, LightEventTypeV2, LightEventValueV2, RingLightEventTypeV2, SpinningLaserSideV2};
 use crate::v3_v4::DistributionType;
 use crate::v3_v4::*;
 use crate::{LightshowVersion, MapVersion, convert_int};
@@ -274,6 +274,89 @@ pub struct BasicLightEventV4 {
     pub beat: f32,
     #[serde(rename = "i")]
     pub metadata_index: u32,
+}
+
+/// Represents a V2 lighting event in the V4 lightshow format
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum V2EventDataV4 {
+    Light(V2LightEventDataV4),
+    Ring(V2RingLightEventV4),
+    RotatingLights(V2SpinningLaserEventV4),
+    Hydraulics(V2HydraulicsEventV4),
+    Gaga(V2GagaEventV4),
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(default)]
+pub struct V2LightEventDataV4 {
+    #[serde(rename = "t")]
+    #[serde(skip_serializing_if = "LightEventTypeV2::is_default")]
+    pub typ: LightEventTypeV2,
+    #[serde(rename = "i")]
+    pub value: LightEventValueV2,
+    #[serde(rename = "f")]
+    pub float_value: f32,
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct V2RingLightEventV4 {
+    #[serde(rename = "t")]
+    pub typ: RingLightEventTypeV2,
+    #[serde(rename = "i")]
+    #[serde(default, skip_serializing_if = "is_value_u::<0>")]
+    pub value: u32,
+    #[serde(rename = "f")]
+    #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
+    float_value: f32,
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct V2SpinningLaserEventV4 {
+    #[serde(rename = "t")]
+    pub side: SpinningLaserSideV2,
+    #[serde(rename = "i")]
+    #[serde(default, skip_serializing_if = "is_value_u::<0>")]
+    pub value: u32,
+    #[serde(rename = "f")]
+    #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
+    float_value: f32,
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct V2HydraulicsEventV4 {
+    #[serde(rename = "t")]
+    pub typ: HydraulicsTypeV2,
+    #[serde(rename = "i")]
+    #[serde(default, skip_serializing_if = "is_value_u::<0>")]
+    pub value: u32,
+    #[serde(rename = "f")]
+    #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
+    float_value: f32,
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct V2GagaEventV4 {
+    #[serde(rename = "t")]
+    pub side: GagaSideV2,
+    #[serde(rename = "i")]
+    #[serde(default, skip_serializing_if = "is_value_u::<0>")]
+    pub value: u32,
+    #[serde(rename = "f")]
+    #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
+    float_value: f32,
+
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -682,7 +765,7 @@ pub struct FloatFxEventV4 {
 pub struct LightshowFileV4 {
     pub version: LightshowVersion,
     pub basic_events: Vec<BasicLightEventV4>,
-    pub basic_events_data: Vec<BasicLightEventDataV4>,
+    pub basic_events_data: Vec<V2EventDataV4>,
     pub color_boost_events: Vec<ColorBoostEventV4>,
     // WHY DOES THIS EXIST??? it'll only ever have 2 elements????????
     pub color_boost_events_data: Vec<ColorBoostEventDataV4>,

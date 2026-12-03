@@ -70,8 +70,12 @@ pub enum VersionClass {
 pub enum MapVersion {
     #[serde(rename = "2.0.0")]
     V2_0_0,
+    #[serde(rename = "2.1.0")]
+    V2_1_0,
     #[serde(rename = "2.2.0")]
     V2_2_0,
+    #[serde(rename = "2.3.0")]
+    V2_3_0,
     #[serde(rename = "2.4.0")]
     V2_4_0,
     #[serde(rename = "2.5.0")]
@@ -695,18 +699,20 @@ impl PartialEq<MapDifficulty> for &str {
 
 impl MapVersion {
     pub fn classifier(&self) -> VersionClass {
-        #[allow(clippy::single_match, unreachable_patterns)]
         match self {
             MapVersion::V2_0_0
+            | MapVersion::V2_1_0
             | MapVersion::V2_2_0
+            | MapVersion::V2_3_0
             | MapVersion::V2_4_0
             | MapVersion::V2_5_0
             | MapVersion::V2_6_0 => VersionClass::V2,
-            MapVersion::V3_0_0 | MapVersion::V3_1_0 | MapVersion::V3_2_0 | MapVersion::V3_3_0 => {
-                VersionClass::V3
-            }
-            MapVersion::V4_0_0 | MapVersion::V4_1_0 => VersionClass::V4,
-            _ => unreachable!("MapVersion classifier should match"),
+            MapVersion::V3_0_0
+            | MapVersion::V3_1_0
+            | MapVersion::V3_2_0
+            | MapVersion::V3_3_0 => VersionClass::V3,
+            MapVersion::V4_0_0
+            | MapVersion::V4_1_0 => VersionClass::V4,
         }
     }
 }
@@ -724,13 +730,11 @@ impl PartialEq<MapVersion> for VersionClass {
 
 impl InfoVersion {
     pub fn classifier(&self) -> VersionClass {
-        #[allow(clippy::single_match, unreachable_patterns)]
         match self {
-            #[cfg(any(feature = "v2", feature = "v3"))]
-            InfoVersion::V2_0_0 | InfoVersion::V2_1_0 => VersionClass::V2,
-            #[cfg(feature = "v4")]
-            InfoVersion::V4_0_0 | InfoVersion::V4_0_1 => VersionClass::V4,
-            _ => unreachable!(),
+            InfoVersion::V2_0_0
+            | InfoVersion::V2_1_0 => VersionClass::V2,
+            InfoVersion::V4_0_0
+            | InfoVersion::V4_0_1 => VersionClass::V4,
         }
     }
 }
@@ -748,30 +752,18 @@ impl PartialEq<InfoVersion> for VersionClass {
 
 impl VersionClass {
     pub fn as_map_version(&self) -> MapVersion {
-        #[allow(clippy::single_match, unreachable_patterns)]
         match self {
-            #[cfg(feature = "v2")]
             VersionClass::V2 => MapVersion::V2_6_0,
-            #[cfg(all(feature = "v3", not(feature = "v2")))]
-            VersionClass::V2 => MapVersion::V3_3_0,
-            #[cfg(feature = "v3")]
             VersionClass::V3 => MapVersion::V3_3_0,
-            #[cfg(feature = "v4")]
             VersionClass::V4 => MapVersion::V4_1_0,
-            _ => unreachable!(),
         }
     }
 
     pub fn as_info_version(&self) -> InfoVersion {
-        #[allow(clippy::single_match, unreachable_patterns)]
         match self {
-            #[cfg(any(feature = "v2", feature = "v3"))]
             VersionClass::V2 => InfoVersion::V2_1_0,
-            #[cfg(feature = "v3")]
             VersionClass::V3 => InfoVersion::V2_1_0,
-            #[cfg(feature = "v4")]
             VersionClass::V4 => InfoVersion::V4_0_1,
-            _ => unreachable!(),
         }
     }
 }

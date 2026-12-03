@@ -216,7 +216,7 @@ pub struct SpinningLaserEventV2 {
     #[serde(rename = "_time")]
     pub beat: f32,
     #[serde(rename = "_type")]
-    pub typ: SpinningLaserSideV2,
+    pub side: SpinningLaserSideV2,
     #[serde(rename = "_value")]
     pub value: u32,
     #[cfg(feature = "custom_data")]
@@ -248,7 +248,7 @@ pub struct GagaEventV2 {
     #[serde(rename = "_time")]
     pub beat: f32,
     #[serde(rename = "_type")]
-    pub typ: GagaSideV2,
+    pub side: GagaSideV2,
     #[serde(rename = "_value")]
     pub value: u32,
     #[cfg(feature = "custom_data")]
