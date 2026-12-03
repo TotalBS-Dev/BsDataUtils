@@ -775,7 +775,8 @@ impl<ObjectSource> GameObject<ObjectSource> for ColorNote<ObjectSource> {
         self.grid_pos
     }
     fn get_orientation(&self) -> Quat {
-        self.custom_data.local_rotation *
+        let loc = self.custom_data.local_rotation;
+        Quat::from_xyzw(-loc.x, loc.y, loc.z, -loc.w) *
             self.cut_direction.to_quat() *
             Quat::from_rotation_z(self.angle_offset_deg.to_radians())
     }
@@ -867,10 +868,11 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for Obstacle<ObjectSource> {
         base
     }
     fn get_orientation(&self) -> Quat {
-        self.custom_data.local_rotation
+        let loc = self.custom_data.local_rotation;
+        Quat::from_xyzw(-loc.x, loc.y, loc.z, -loc.w)
     }
     fn spawn_orientation(&self) -> Quat {
-        self.custom_data.local_rotation
+        self.get_orientation()
     }
     fn duration(&self) -> f32 {
         self.duration
@@ -922,7 +924,9 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNote<ObjectSource> {
         self.head_grid_pos
     }
     fn get_orientation(&self) -> Quat {
-        self.cut_direction.to_quat()
+        let loc = self.custom_data.local_rotation;
+        Quat::from_xyzw(-loc.x, loc.y, loc.z, -loc.w) *
+            self.cut_direction.to_quat()
     }
     fn spawn_orientation(&self) -> Quat {
         self.spawn_orientation
@@ -1013,7 +1017,8 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNoteLink<ObjectSourc
         self.grid_pos
     }
     fn get_orientation(&self) -> Quat {
-        self.orientation
+        let loc = self.custom_data.local_rotation;
+        Quat::from_xyzw(-loc.x, loc.y, loc.z, -loc.w)
     }
     fn spawn_orientation(&self) -> Quat {
         self.spawn_orientation
