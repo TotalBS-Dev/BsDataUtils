@@ -1,4 +1,3 @@
-use crate::animation::{PointDef, PointDefinition};
 use crate::animation_v2::AnimationV2;
 use crate::tests::DataError;
 

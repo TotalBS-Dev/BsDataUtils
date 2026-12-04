@@ -1,13 +1,15 @@
 use crate::vec_or_string;
 use std::ops::{Deref, DerefMut, Not};
-use serde::{Deserialize, Serialize};
+use fast_serde_flatten::FastDeserialize;
+use serde::Serialize;
+use crate::animation::PointDefinition;
 use crate::animation_v3::{AnimationV3, CustomEventV3};
 use crate::custom_data::{ColorVec4, OptVec2, OptVec3, RotationVec3};
 use crate::v3::{BombNoteV3, ChainV3, ColorNoteV3, ObstacleV3};
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct BeatmapFileCustomDataV3 {
@@ -23,18 +25,18 @@ pub struct BeatmapFileCustomDataV3 {
 
     #[cfg(feature = "tracks")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub point_definitions: Option<ahash::HashMap<String, serde_json::Value>>,
+    pub point_definitions: Option<ahash::HashMap<String, PointDefinition>>,
 
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom_events: Vec<CustomEventV3>,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct CommonCustomDataV3 {
@@ -105,7 +107,7 @@ impl CommonCustomDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct CustomNoteDataV3 {
@@ -142,7 +144,7 @@ pub struct CustomNoteDataV3 {
     pub link: Option<String>,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 
 impl CustomNoteDataV3 {
@@ -167,7 +169,7 @@ impl CustomNoteDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct CustomBombDataV3 {
@@ -183,7 +185,7 @@ pub struct CustomBombDataV3 {
     pub disable_note_gravity: bool,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 impl CustomBombDataV3 {
     pub fn is_empty(&self) -> bool {
@@ -197,7 +199,7 @@ impl CustomBombDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct CustomObstacleDataV3 {
@@ -210,7 +212,7 @@ pub struct CustomObstacleDataV3 {
     pub size: OptVec3,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 impl CustomObstacleDataV3 {
     pub fn is_empty(&self) -> bool {
@@ -228,7 +230,7 @@ impl CustomObstacleDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct CustomChainDataV3 {
@@ -253,7 +255,7 @@ pub struct CustomChainDataV3 {
     pub tail_coordinates: OptVec2,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 impl CustomChainDataV3 {
     pub fn is_empty(&self) -> bool {
@@ -267,7 +269,7 @@ impl CustomChainDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct CustomArcDataV3 {
@@ -276,7 +278,7 @@ pub struct CustomArcDataV3 {
     pub base: CommonCustomDataV3,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 impl CustomArcDataV3 {
     pub fn is_empty(&self) -> bool {

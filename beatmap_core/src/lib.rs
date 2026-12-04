@@ -55,6 +55,117 @@ impl Point for PlayerTrackParentPoint {
     }
 }
 
+/// Represents a concrete instant in time.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct SongTimeInstant {
+    beat: Option<f32>,
+    second: Option<f32>,
+}
+
+/// Represents a span of time in either beats oor seconds.
+/// this can only be beats OR seconds because bpm regions
+/// means the same length in seconds can be different
+/// lengths in beats at different times in the song.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum SongTimeDelta {
+    Beats(f32),
+    Seconds(f32),
+}
+
+impl SongTimeInstant {
+    pub fn from_beat(beat: f32) -> Self {
+        Self {
+            beat: Some(beat),
+            second: None,
+        }
+    }
+    pub fn from_second(second: f32) -> Self {
+        Self {
+            beat: None,
+            second: Some(second),
+        }
+    }
+    pub fn get_beat(&mut self, rt: &RuntimeData) -> f32 {
+        if let Some(b) = self.beat {
+            b
+        } else {
+            let b = self.beat.get_or_insert(0.);
+            *b = rt.seconds_to_beat(self.second.unwrap());
+            *b
+        }
+    }
+    pub fn get_second(&mut self, rt: &RuntimeData) -> f32 {
+        if let Some(s) = self.second {
+            s
+        } else {
+            let s = self.second.get_or_insert(0.);
+            *s = rt.beat_to_seconds(self.beat.unwrap());
+            *s
+        }
+    }
+    pub fn into_beat(self, rt: &RuntimeData) -> f32 {
+        if let Some(b) = self.beat {
+            b
+        } else {
+            rt.seconds_to_beat(self.second.unwrap())
+        }
+    }
+    pub fn into_second(self, rt: &RuntimeData) -> f32 {
+        if let Some(s) = self.second {
+            s
+        } else {
+            rt.beat_to_seconds(self.beat.unwrap())
+        }
+    }
+    pub fn beat(&self) -> Option<f32> {
+        self.beat
+    }
+    pub fn second(&self) -> Option<f32> {
+        self.second
+    }
+    pub fn offset(&self, delta: SongTimeDelta, rt: &RuntimeData) -> Self {
+        match delta {
+            SongTimeDelta::Beats(b) => {
+                let beat = self.beat.unwrap_or_else(|| rt.seconds_to_beat(self.second.unwrap()));
+                let new_beat = beat + b;
+                Self {
+                    beat: Some(new_beat),
+                    second: None,
+                }
+            }
+            SongTimeDelta::Seconds(s) => {
+                let second = self.second.unwrap_or_else(|| rt.beat_to_seconds(self.beat.unwrap()));
+                let new_second = second + s;
+                Self {
+                    beat: None,
+                    second: Some(new_second),
+                }
+            }
+        }
+    }
+}
+
+impl AsMut<Self> for SongTimeInstant {
+    fn as_mut(&mut self) -> &mut Self {
+        self
+    }
+}
+
+impl SongTimeDelta {
+    pub fn from_beats(beats: f32) -> Self {
+        Self::Beats(beats)
+    }
+    pub fn from_seconds(seconds: f32) -> Self {
+        Self::Seconds(seconds)
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct NoteJumpTimings {
+    pub njs: f32,
+    pub hjd: f32,
+    pub reaction_time: f32,
+}
 
 #[derive(Clone)]
 pub struct RuntimeData {
@@ -123,8 +234,49 @@ impl RuntimeData {
     }
 
     pub fn jumps(&self, njs: f32, offset_override: Option<f32>) -> (f32, f32) {
-        // let bpm = self.bpm(TimeUnit::Beat(beat));
         Self::calc_jumps(njs, self.bpm, offset_override.unwrap_or(self.spawn_offset))
+    }
+    
+    pub fn timings(
+        &self,
+        custom_njs: Option<f32>,
+        custom_njs_offset: Option<f32>,
+    ) -> NoteJumpTimings {
+        let mut njs = custom_njs.unwrap_or(self.njs);
+        if njs == 0. { njs = 16. };
+        let (_, jd) = self.jumps(njs, custom_njs_offset);
+
+        let hjd = jd / 2.;
+        let reaction_time = hjd / njs;
+
+        NoteJumpTimings {
+            njs,
+            hjd,
+            reaction_time,
+        }
+    }
+
+    pub fn spawn_times_seconds(
+        &self,
+        mut obj_time: impl AsMut<SongTimeInstant>,
+        duration: SongTimeDelta,
+        reaction_time: f32,
+    ) -> (f32, f32) {
+        let obj_time = obj_time.as_mut();
+
+        let obj_time_seconds = obj_time.get_second(self);
+        let dur_seconds = match duration {
+            SongTimeDelta::Seconds(s) => s,
+            SongTimeDelta::Beats(_) => {
+                let end_time = obj_time.offset(duration, self);
+                end_time.into_second(self) - obj_time_seconds
+            }
+        };
+
+        let spawn = obj_time_seconds - reaction_time;
+        let despawn = obj_time_seconds + dur_seconds + reaction_time;
+
+        (spawn, despawn)
     }
 
     pub fn seconds_to_beat(&self, seconds: f32) -> f32 {

@@ -1,6 +1,8 @@
+pub mod timeline;
+
 use crate::math::HitBox;
 use crate::spline::BezierCurve;
-use crate::{ColorScheme, RuntimeData, HEAD_POS};
+use crate::{ColorScheme, RuntimeData, HEAD_POS, SongTimeDelta, SongTimeInstant, NoteJumpTimings};
 use beatmap_core_proc::hex;
 use bs_mapping_data::easing::Easing;
 use bs_mapping_data::{Color, CutDirection};
@@ -184,6 +186,31 @@ impl<'t> TrackList<'t> {
     }
 }
 
+#[derive(Copy, Clone, Debug, Default)]
+pub struct PrecomputedData {
+    timings: Option<NoteJumpTimings>,
+    spawns: Option<(f32, f32)>,
+    object_time: Option<SongTimeInstant>,
+}
+
+fn spawn_parabola(
+    target_height: f32,
+    base_height: f32,
+    half_jump_distance: f32,
+    t: f32,
+) -> f32 {
+    let d_sq = (half_jump_distance * half_jump_distance).max(1e-6);
+    let movement_range = target_height - base_height;
+    (-(movement_range / d_sq) * t * t + target_height).clamp(-9999., 9999.)
+}
+
+fn look_rotation(forward: Vec3, up: Vec3) -> Quat {
+    let forward = forward.normalize();
+    let right = up.cross(forward).normalize();
+    let up = forward.cross(right);
+    Quat::from_mat3(&glam::Mat3::from_cols(right, up, forward))
+}
+
 pub trait GameObject<ObjectSource> {
     fn beat(&self) -> f32;
     fn grid_pos(&self) -> Vec2;
@@ -252,16 +279,17 @@ pub trait GameObject<ObjectSource> {
 
         if (s..d).contains(&now.beat) {
 
-            let dur = self.duration();
-            let mut njs = self.custom_njs().unwrap_or(data.njs);
-            if njs == 0. { njs = 16. }
-            let (_, jd) = data.jumps(njs, self.custom_njs_offset());
-            let half_jump_distance = jd / 2.0;
-            let reaction_time = half_jump_distance / njs;
-            let object_time = data.beat_to_seconds(b);
-            let dur_seconds = data.beat_to_seconds(b + dur) - object_time;
-            let s_time = object_time - reaction_time;
-            let d_time = object_time + dur_seconds + reaction_time;
+            let NoteJumpTimings {
+                njs: _,
+                hjd: _,
+                reaction_time,
+            } = data.timings(self.custom_njs(), self.custom_njs_offset());
+
+            let (s_time, d_time) = data.spawn_times_seconds(
+                SongTimeInstant::from_beat(b),
+                SongTimeDelta::Beats(self.duration()),
+                reaction_time,
+            );
             let normal_time = f32::inverse_lerp(data.seconds_to_beat(s_time), data.seconds_to_beat(d_time), now.beat).clamp(0., 1.);
 
             let gp = self.grid_pos();
@@ -289,25 +317,8 @@ pub trait GameObject<ObjectSource> {
         mut m: Mat4,
         now: Now,
         data: &RuntimeData,
+        precomp: PrecomputedData,
     ) -> Option<(Mat4, f32)> {
-        fn spawn_parabola(
-            target_height: f32,
-            base_height: f32,
-            half_jump_distance: f32,
-            t: f32,
-        ) -> f32 {
-            let d_sq = (half_jump_distance * half_jump_distance).max(1e-6);
-            let movement_range = target_height - base_height;
-            (-(movement_range / d_sq) * t * t + target_height).clamp(-9999., 9999.)
-        }
-
-        fn look_rotation(forward: Vec3, up: Vec3) -> Quat {
-            let forward = forward.normalize();
-            let right = up.cross(forward).normalize();
-            let up = forward.cross(right);
-            Quat::from_mat3(&glam::Mat3::from_cols(right, up, forward))
-        }
-
         const ROTATION_ANIM_TIME: f32 = 0.4;
 
         const JUMP_FAR_Z: f32 = 500.;
@@ -316,19 +327,26 @@ pub trait GameObject<ObjectSource> {
         const LOOK_FREEZE_DISTANCE: f32 = 1.25;
 
         let b = self.beat();
-        let dur = self.duration();
 
-        let mut njs = self.custom_njs().unwrap_or(data.njs);
-        if njs == 0. { njs = 16. }
-        let (_, jd) = data.jumps(njs, self.custom_njs_offset());
-        let half_jump_distance = jd / 2.0;
-        let reaction_time = half_jump_distance / njs;
+        let NoteJumpTimings {
+            njs,
+            hjd,
+            reaction_time,
+        } = precomp.timings
+            .unwrap_or_else(
+                || data.timings(self.custom_njs(), self.custom_njs_offset())
+            );
 
-        let object_time = data.beat_to_seconds(b);
-        let dur_seconds = data.beat_to_seconds(b + dur) - object_time;
+        let object_time = precomp.object_time
+            .map(|s| s.into_second(data))
+            .unwrap_or_else(|| data.beat_to_seconds(b));
 
-        let s_time = object_time - reaction_time;
-        let d_time = object_time + dur_seconds + reaction_time;
+        let (s_time, d_time) = precomp.spawns
+            .unwrap_or_else(|| data.spawn_times_seconds(
+                SongTimeInstant::from_second(object_time),
+                SongTimeDelta::Beats(self.duration()),
+                reaction_time,
+            ));
 
         let pre_roll_start_time = s_time - PRE_ROLL_SECONDS;
         let post_roll_end_time = d_time + POST_ROLL_SECONDS;
@@ -360,7 +378,7 @@ pub trait GameObject<ObjectSource> {
         let mut gp = self.grid_pos();
         gp = Vec2::new(-1.5 + gp.x, gp.y + 0.5) * 0.6;
 
-        let z_at_spawn = half_jump_distance;
+        let z_at_spawn = hjd;
         let z_at_despawn = (object_time - d_time) * njs;
 
         let in_pre_roll = now.second < s_time;
@@ -382,7 +400,7 @@ pub trait GameObject<ObjectSource> {
             if in_pre_roll {
                 start_y
             } else {
-                spawn_parabola(gp.y, start_y, half_jump_distance, z.max(0.0))
+                spawn_parabola(gp.y, start_y, hjd, z.max(0.0))
             }
         } else {
             gp.y
@@ -435,7 +453,7 @@ pub trait GameObject<ObjectSource> {
                 if in_pre_roll {
                     start_y
                 } else {
-                    spawn_parabola(gp.y, start_y, half_jump_distance, look_z.max(0.0))
+                    spawn_parabola(gp.y, start_y, hjd, look_z.max(0.0))
                 }
             } else {
                 gp.y

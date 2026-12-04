@@ -3,14 +3,18 @@ use crate::{is_value_f, is_value_u};
 use crate::smallvec_or_string;
 use ahash::HashMap;
 use serde::{Deserialize, Serialize};
+use std::fmt::Formatter;
+use fast_serde_flatten::FastDeserialize;
+use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, Visitor};
 use smallvec::SmallVec;
 use crate::animation::{EventType, PlayerObjectTarget, PointDefinition, PropertiesIter};
 use crate::easing::NoodleEasing;
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct AnimateTrackDataV3 {
     #[serde(with = "smallvec_or_string")]
+    #[serde(default)]
     pub track: SmallVec<[String; 3]>,
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
@@ -23,9 +27,10 @@ pub struct AnimateTrackDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct AssignPathAnimationDataV3 {
     #[serde(with = "smallvec_or_string")]
+    #[serde(default)]
     pub track: SmallVec<[String; 3]>,
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
@@ -54,7 +59,7 @@ pub struct AssignPlayerToTrackDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct AnimateComponentDataV3 {
     pub track: String,
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
@@ -80,7 +85,7 @@ pub enum CustomEventDataV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 pub struct CustomEventV3 {
     #[serde(rename = "b")]
     pub beat: Option<f32>,
@@ -108,7 +113,7 @@ impl CustomEventV3 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnimationV3 {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -176,5 +181,80 @@ impl AnimationV3 {
             ],
             self.extra.as_ref(),
         )
+    }
+}
+
+const KNOWN_V3: &[&str] = &[
+    "AnimateTrack", "AssignPathAnimation", "AssignTrackParent",
+    "AssignPlayerToTrack", "AnimateComponent",
+];
+
+struct DataSeedV3<'a>(&'a str);
+impl<'de> DeserializeSeed<'de> for DataSeedV3<'_> {
+    type Value = CustomEventDataV3;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        use CustomEventDataV3 as E;
+        Ok(match self.0 {
+            "AnimateTrack" => E::AnimateTrack(Deserialize::deserialize(d)?),
+            "AssignPathAnimation" => E::AssignPathAnimation(Deserialize::deserialize(d)?),
+            "AssignTrackParent" => E::AssignTrackParent(Deserialize::deserialize(d)?),
+            "AssignPlayerToTrack" => E::AssignPlayerToTrack(Deserialize::deserialize(d)?),
+            "AnimateComponent" => E::AnimateComponent(Deserialize::deserialize(d)?),
+            _ => return Err(D::Error::custom("unknown event type")),
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for CustomEventV3 {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = CustomEventV3;
+            fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+                write!(f, "a v3 custom event")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<CustomEventV3, A::Error> {
+                let mut beat: Option<f32> = None;
+                let mut typ: Option<String> = None;
+                let mut event: Option<CustomEventDataV3> = None;
+                let mut data_first: Option<serde_json::Value> = None;
+                let mut extra = serde_json::Map::new();
+
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "b" => beat = map.next_value()?,
+                        "t" => {
+                            let t: String = map.next_value()?;
+                            if KNOWN_V3.contains(&t.as_str()) {
+                                if let Some(v) = data_first.take() {
+                                    event = Some(DataSeedV3(&t).deserialize(v).map_err(A::Error::custom)?);
+                                }
+                            }
+                            typ = Some(t);
+                        }
+                        "d" => match typ.as_deref() {
+                            Some(t) if KNOWN_V3.contains(&t) => {
+                                event = Some(map.next_value_seed(DataSeedV3(t))?);
+                            }
+                            _ => data_first = Some(map.next_value()?),
+                        },
+                        _ => { extra.insert(key, map.next_value()?); }
+                    }
+                }
+
+                let event = match event {
+                    Some(e) => e,
+                    None => {
+                        // Rebuild the object the untagged fallback used to capture.
+                        // `lookup_event_type` reads "t" out of this, so it must be kept.
+                        if let Some(t) = typ { extra.insert("t".into(), t.into()); }
+                        if let Some(v) = data_first { extra.insert("d".into(), v); }
+                        CustomEventDataV3::Unknown(serde_json::Value::Object(extra))
+                    }
+                };
+                Ok(CustomEventV3 { beat, event })
+            }
+        }
+        d.deserialize_map(V)
     }
 }

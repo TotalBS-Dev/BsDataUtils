@@ -1,13 +1,16 @@
+use std::fmt::Formatter;
 use std::ops::Not;
 use ahash::HashMap;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde::de::{DeserializeSeed, Error, MapAccess, Visitor};
+use fast_serde_flatten::FastDeserialize;
 use smallvec::SmallVec;
 use crate::animation::{EventType, PlayerObjectTarget, PointDefinition, PropertiesIter};
 use crate::{smallvec_or_string, is_value_f, is_value_u};
 use crate::easing::NoodleEasing;
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct AnimateTrackDataV2 {
     #[serde(rename = "_track")]
     #[serde(with = "smallvec_or_string")]
@@ -26,7 +29,7 @@ pub struct AnimateTrackDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct AssignPathAnimationDataV2 {
     #[serde(rename = "_track")]
     #[serde(with = "smallvec_or_string")]
@@ -64,7 +67,7 @@ pub struct AssignPlayerToTrackDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct AnimateComponentDataV2 {
     #[serde(rename = "_track")]
     pub track: String,
@@ -93,7 +96,7 @@ pub enum CustomEventDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 pub struct CustomEventV2 {
     #[serde(rename = "_time")]
     pub beat: Option<f32>,
@@ -121,7 +124,7 @@ impl CustomEventV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct AnimationV2 {
     #[serde(rename = "_position")]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -197,5 +200,78 @@ impl AnimationV2 {
             ],
             self.extra.as_ref(),
         )
+    }
+}
+
+const KNOWN: &[&str] = &[
+    "AnimateTrack", "AssignPathAnimation", "AssignTrackParent",
+    "AssignPlayerToTrack", "AnimateComponent",
+];
+
+struct DataSeed<'a>(&'a str);
+impl<'de> DeserializeSeed<'de> for DataSeed<'_> {
+    type Value = CustomEventDataV2;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        use CustomEventDataV2 as E;
+        Ok(match self.0 {
+            "AnimateTrack" => E::AnimateTrack(Deserialize::deserialize(d)?),
+            "AssignPathAnimation" => E::AssignPathAnimation(Deserialize::deserialize(d)?),
+            "AssignTrackParent" => E::AssignTrackParent(Deserialize::deserialize(d)?),
+            "AssignPlayerToTrack" => E::AssignPlayerToTrack(Deserialize::deserialize(d)?),
+            "AnimateComponent" => E::AnimateComponent(Deserialize::deserialize(d)?),
+            _ => return Err(D::Error::custom("unknown event type")),
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for CustomEventV2 {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = CustomEventV2;
+            fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+                write!(f, "a v2 custom event")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<CustomEventV2, A::Error> {
+                let mut beat: Option<f32> = None;
+                let mut typ: Option<String> = None;
+                let mut event: Option<CustomEventDataV2> = None;
+                let mut data_first: Option<serde_json::Value> = None;
+                let mut extra = serde_json::Map::new();
+
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "_time" => beat = map.next_value()?,
+                        "_type" => {
+                            let t: String = map.next_value()?;
+                            if KNOWN.contains(&t.as_str()) {
+                                if let Some(v) = data_first.take() {
+                                    event = Some(DataSeed(&t).deserialize(v).map_err(A::Error::custom)?);
+                                }
+                            }
+                            typ = Some(t);
+                        }
+                        "_data" => match typ.as_deref() {
+                            Some(t) if KNOWN.contains(&t) => {
+                                event = Some(map.next_value_seed(DataSeed(t))?);
+                            }
+                            _ => data_first = Some(map.next_value()?),
+                        },
+                        _ => { extra.insert(key, map.next_value()?); }
+                    }
+                }
+
+                let event = match event {
+                    Some(e) => e,
+                    None => {
+                        if let Some(t) = typ { extra.insert("_type".into(), t.into()); }
+                        if let Some(v) = data_first { extra.insert("_data".into(), v); }
+                        CustomEventDataV2::Unknown(serde_json::Value::Object(extra))
+                    }
+                };
+                Ok(CustomEventV2 { beat, event })
+            }
+        }
+        d.deserialize_map(V)
     }
 }

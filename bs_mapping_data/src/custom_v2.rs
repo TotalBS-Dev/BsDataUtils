@@ -1,25 +1,26 @@
 use crate::vec_or_string;
 use std::ops::Not;
 use std::ops::{Deref, DerefMut};
-
+use fast_serde_flatten::FastDeserialize;
 use serde::{Deserialize, Serialize};
+use crate::animation::PointDefinition;
 use crate::animation_v2::{AnimationV2, CustomEventV2};
 use crate::custom_data::*;
 
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PointDefV2 {
     #[serde(rename = "_name")]
     pub name: String,
     #[serde(rename = "_points")]
-    pub points: serde_json::Value,
+    pub points: PointDefinition,
 }
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(default)]
 pub struct BeatmapFileCustomDataV2 {
     #[cfg(feature = "tracks")]
@@ -38,7 +39,7 @@ pub struct BeatmapFileCustomDataV2 {
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(default)]
 pub struct CommonCustomDataV2 {
     #[cfg(feature = "tracks")]
@@ -119,7 +120,7 @@ impl CommonCustomDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(default)]
 pub struct CustomNoteDataV2 {
     #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
@@ -181,7 +182,7 @@ impl CustomNoteDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 pub struct CustomBombDataV2 {
     #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
     #[serde(flatten)]
@@ -211,7 +212,7 @@ impl CustomBombDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 pub struct CustomObstacleDataV2 {
     #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
     #[serde(flatten)]
@@ -241,7 +242,7 @@ impl CustomObstacleDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, FastDeserialize)]
 pub struct CustomArcDataV2 {
     #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
     #[serde(flatten)]

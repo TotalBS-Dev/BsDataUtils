@@ -1,9 +1,10 @@
+use fast_serde_flatten::FastDeserialize;
 use crate::custom_data::{RequirementModName, SuggestionModName};
 use crate::is_value_f;
 use serde::{Deserialize, Serialize};
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct InfoCustomDataV2 {
     #[serde(rename = "_contributors")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -20,11 +21,11 @@ pub struct InfoCustomDataV2 {
     pub editors: Option<EditorInfoV2>,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct ContributorV2 {
     #[serde(rename = "_role")]
     pub role: String,
@@ -38,7 +39,7 @@ pub struct ContributorV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct EditorInfoV2 {
     #[serde(rename = "_lastEditedBy")]
     pub last_edited_by: Option<String>,
@@ -51,7 +52,7 @@ pub struct EditorInfoV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct DifficultySetCustomDataV2 {
     #[serde(rename = "_characteristicLabel")]
     pub characteristic_label: String,
@@ -71,7 +72,7 @@ pub struct RGBCustomColorDataV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, FastDeserialize)]
 pub struct DifficultyBeatmapCustomDataV2 {
     #[serde(rename = "_oneSaber")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -131,5 +132,5 @@ pub struct DifficultyBeatmapCustomDataV2 {
     pub beatcraft_editor_data: Option<crate::beatcraft::BeatmapDifficultyCustomData>,
 
     #[serde(flatten)]
-    pub extra: Option<serde_json::Map<String, serde_json::Value>>,
+    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }

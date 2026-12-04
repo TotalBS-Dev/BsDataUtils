@@ -242,7 +242,7 @@ impl FromStr for Spline {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum PointValue {
     String(String),
@@ -311,8 +311,30 @@ impl<'de> Deserialize<'de> for PointDef {
     }
 }
 
-struct PointDefVisitor;
+impl<'de> Deserialize<'de> for PointValue {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = PointValue;
+            fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+                write!(f, "a number, string, or array")
+            }
+            fn visit_i64<E>(self, v: i64) -> Result<PointValue, E> { Ok(PointValue::F32(v as f32)) }
+            fn visit_u64<E>(self, v: u64) -> Result<PointValue, E> { Ok(PointValue::F32(v as f32)) }
+            fn visit_f64<E>(self, v: f64) -> Result<PointValue, E> { Ok(PointValue::F32(v as f32)) }
+            fn visit_str<E>(self, v: &str) -> Result<PointValue, E> { Ok(PointValue::String(v.to_owned())) }
+            fn visit_string<E>(self, v: String) -> Result<PointValue, E> { Ok(PointValue::String(v)) }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<PointValue, A::Error> {
+                let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(16));
+                while let Some(v) = seq.next_element()? { out.push(v); }
+                Ok(PointValue::Array(out))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
 
+struct PointDefVisitor;
 impl<'de> Visitor<'de> for PointDefVisitor {
     type Value = PointDef;
     fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
@@ -338,8 +360,12 @@ impl<'de> Visitor<'de> for PointDefVisitor {
         }
         match &p {
             PointValue::F32(time) => {
+                let mut values2 = SmallVec::with_capacity(values.len());
+                for v in values {
+                    values2.push(v);
+                }
                 Ok(PointDef {
-                    values: values.into_iter().collect(),
+                    values: values2,
                     time: *time,
                     easing: None,
                     spline: None,
@@ -352,12 +378,18 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                     let time: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
 
                     match &time {
-                        PointValue::F32(time) => Ok(PointDef {
-                            values: values.into_iter().collect(),
-                            time: *time,
-                            easing: Some(easing),
-                            spline: None,
-                        }),
+                        PointValue::F32(time) => {
+                            let mut values2 = SmallVec::with_capacity(values.len());
+                            for v in values {
+                                values2.push(v);
+                            }
+                            Ok(PointDef {
+                                values: values2,
+                                time: *time,
+                                easing: Some(easing),
+                                spline: None,
+                            })
+                        },
                         _ => Err(A::Error::custom("Point definition expected a time float value before easing value"))
                     }
                 } else {
@@ -369,8 +401,12 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                     }
                     match &p {
                         PointValue::F32(time) => {
+                            let mut values2 = SmallVec::with_capacity(values.len());
+                            for v in values {
+                                values2.push(v);
+                            }
                             Ok(PointDef {
-                                values: values.into_iter().collect(),
+                                values: values2,
                                 time: *time,
                                 easing: None,
                                 spline: Some(spline),
@@ -385,8 +421,12 @@ impl<'de> Visitor<'de> for PointDefVisitor {
                             }
                             match &p {
                                 PointValue::F32(time) => {
+                                    let mut values2 = SmallVec::with_capacity(values.len());
+                                    for v in values {
+                                        values2.push(v);
+                                    }
                                     Ok(PointDef {
-                                        values: values.into_iter().collect(),
+                                        values: values2,
                                         time: *time,
                                         easing: Some(easing),
                                         spline: Some(spline),
