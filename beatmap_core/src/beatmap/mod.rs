@@ -441,7 +441,7 @@ pub trait GameObject<ObjectSource> {
         let base_rot = if jump_progress <= 0. {
             self.spawn_orientation()
         } else if jump_progress < ROTATION_ANIM_TIME {
-            let t = Easing::easeOutSine.apply(jump_progress / ROTATION_ANIM_TIME);
+            let t = Easing::EaseOutSine.apply(jump_progress / ROTATION_ANIM_TIME);
             self.spawn_orientation().slerp(self.get_orientation(), t)
         } else {
             self.get_orientation()

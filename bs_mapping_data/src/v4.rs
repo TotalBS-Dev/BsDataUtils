@@ -554,7 +554,7 @@ impl Default for LightColorEventBoxV4 {
             brightness_distribution_value: 1.0,
             brightness_distribution_type: Default::default(),
             affects_first: false,
-            easing: Easing::easeLinear,
+            easing: Easing::linear(),
         }
     }
 }
@@ -649,7 +649,7 @@ impl Default for LightRotationEventV4 {
     fn default() -> Self {
         Self {
             transition_type: Default::default(),
-            easing: Easing::easeLinear,
+            easing: Easing::linear(),
             magnitude: 0.0,
             direction: Default::default(),
             loop_count: 0,
@@ -690,7 +690,7 @@ impl Default for LightTranslationEventBoxV4 {
             gap_distribution_value: 1.0,
             gap_distribution_type: Default::default(),
             affects_first: false,
-            easing: Easing::easeLinear,
+            easing: Easing::linear(),
             axis: Default::default(),
             invert_axis: false,
         }
@@ -739,7 +739,7 @@ impl Default for FxEventBoxV4 {
             fx_distribution_value: 1.0,
             fx_distribution_type: Default::default(),
             affects_first: false,
-            easing: Easing::easeLinear,
+            easing: Easing::linear(),
         }
     }
 }

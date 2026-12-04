@@ -279,9 +279,9 @@ impl Event for RingRotationEvent {
         _rt: &RuntimeData,
     ) -> SmallVec<[(f32, Cow<'e, Self::Point>); 4]> {
         let mut v = SmallVec::new();
-        v.push((event_beat, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::easeStep })));
-        v.push((event_beat + self.start_time, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::easeStep })));
-        v.push((event_beat + self.start_time + self.spin_time, Cow::Owned(RingRotationPoint { value: self.angle, easing_from_last: Easing::easeOutExpo })));
+        v.push((event_beat, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::EaseStep })));
+        v.push((event_beat + self.start_time, Cow::Owned(RingRotationPoint { value: previous.data().angle, easing_from_last: Easing::EaseStep })));
+        v.push((event_beat + self.start_time + self.spin_time, Cow::Owned(RingRotationPoint { value: self.angle, easing_from_last: Easing::EaseOutExpo })));
         v
     }
 }

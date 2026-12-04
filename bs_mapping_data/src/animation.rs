@@ -267,7 +267,7 @@ pub enum PointValue {
 #[serde(rename_all = "camelCase")]
 pub enum ModifierOperation {
     #[default]
-    OpNone,
+    OpNone = 0,
     OpAdd,
     OpSub,
     OpMul,
