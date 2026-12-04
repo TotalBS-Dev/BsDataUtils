@@ -48,7 +48,7 @@ impl PlayerObjectTarget {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum MaybeInvalidEventType {
     Valid(EventType),
     Unknown(String),
@@ -252,7 +252,7 @@ pub enum PointValue {
 
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct PointDef {
     pub values: SmallVec<[PointValue; 4]>,
     pub time: f32,
@@ -261,20 +261,52 @@ pub struct PointDef {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PlainPointDef {
     pub values: SmallVec<[PointValue; 4]>,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum PointDefinition {
     Reference(String),
     SinglePoint(PlainPointDef),
     Points(SmallVec<[PointDef; 3]>),
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, PartialEq)]
+pub enum ConcretePointDefinitionRef<'p> {
+    SinglePoint(&'p PlainPointDef),
+    Points(&'p SmallVec<[PointDef; 3]>),
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, PartialEq)]
+pub enum ConcretePointDefinition {
+    SinglePoint(PlainPointDef),
+    Points(SmallVec<[PointDef; 3]>),
+}
+
+impl PointDefinition {
+    pub fn as_concrete_ref(&self) -> Option<ConcretePointDefinitionRef<'_>> {
+        match self {
+            Self::Reference(_) => None,
+            Self::SinglePoint(p) => Some(ConcretePointDefinitionRef::SinglePoint(p)),
+            Self::Points(p) => Some(ConcretePointDefinitionRef::Points(p)),
+        }
+    }
+
+    pub fn into_concrete(self) -> Option<ConcretePointDefinition> {
+        match self {
+            Self::Reference(_) => None,
+            Self::SinglePoint(p) => Some(ConcretePointDefinition::SinglePoint(p)),
+            Self::Points(p) => Some(ConcretePointDefinition::Points(p)),
+        }
+    }
 }
 
 impl Serialize for PointDef {
