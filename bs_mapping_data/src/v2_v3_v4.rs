@@ -1,5 +1,6 @@
 use crate::convert_int;
 use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,3 +99,17 @@ pub enum ColorBoostValueV2 {
     Enable = 1,
 }
 convert_int! { ColorBoostValueV2 : 0 | 1, defaults }
+
+pub(crate) fn parse<T: DeserializeOwned, E: serde::de::Error>(s: &str) -> Result<T, E> {
+    serde_json::from_str(s).map_err(E::custom)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PeekV2 {
+    #[serde(rename = "_type")]
+    pub(crate) t: Option<i64>,
+}
+#[derive(Deserialize)]
+pub(crate) struct PeekV3 {
+    pub(crate) et: Option<i64>,
+}

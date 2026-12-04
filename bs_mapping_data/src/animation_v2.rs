@@ -14,7 +14,7 @@ use crate::easing::NoodleEasing;
 pub struct AnimateTrackDataV2 {
     #[serde(rename = "_track")]
     #[serde(with = "smallvec_or_string")]
-    pub track: SmallVec<[String; 3]>,
+    pub track: SmallVec<[String; 1]>,
     #[serde(rename = "_duration")]
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,
@@ -33,7 +33,7 @@ pub struct AnimateTrackDataV2 {
 pub struct AssignPathAnimationDataV2 {
     #[serde(rename = "_track")]
     #[serde(with = "smallvec_or_string")]
-    pub track: SmallVec<[String; 3]>,
+    pub track: SmallVec<[String; 1]>,
     #[serde(rename = "_duration")]
     #[serde(default, skip_serializing_if = "is_value_f::<{ 0f32.to_bits() }>")]
     pub duration: f32,

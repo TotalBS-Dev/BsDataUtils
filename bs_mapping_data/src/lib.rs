@@ -1052,14 +1052,9 @@ pub(crate) mod easing_as_i16 {
 }
 
 pub(crate) mod vec_or_string {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum VecOrStr {
-        Str(String),
-        Vec(Vec<String>),
-    }
+    use serde::de::{Deserializer, SeqAccess, Visitor};
+    use serde::{Serialize, Serializer};
+    use std::fmt;
 
     pub fn serialize<S>(values: &[String], serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -1075,23 +1070,41 @@ pub(crate) mod vec_or_string {
     where
         D: Deserializer<'de>,
     {
-        Ok(match VecOrStr::deserialize(deserializer)? {
-            VecOrStr::Str(s) => vec![s],
-            VecOrStr::Vec(v) => v,
-        })
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Vec<String>;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a string or an array of strings")
+            }
+            fn visit_str<E>(self, v: &str) -> Result<Vec<String>, E> {
+                Ok(vec![v.to_owned()])
+            }
+            fn visit_string<E>(self, v: String) -> Result<Vec<String>, E> {
+                Ok(vec![v])
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<String>, A::Error> {
+                // serde_json gives no size hint, and Vec's first push already
+                // allocates room for 4 Strings, so only pre-size when a hint exists
+                let mut out = match seq.size_hint() {
+                    Some(n) => Vec::with_capacity(n.min(4096)),
+                    None => Vec::new(),
+                };
+                while let Some(s) = seq.next_element::<String>()? {
+                    out.push(s);
+                }
+                Ok(out)
+            }
+        }
+        deserializer.deserialize_any(V)
     }
 }
 
 pub(crate) mod smallvec_or_string {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde::de::{Deserializer, SeqAccess, Visitor};
+    use serde::{Serialize, Serializer};
     use smallvec::SmallVec;
-
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum VecOrStr<const N: usize> {
-        Str(String),
-        Vec(SmallVec<[String; N]>),
-    }
+    use std::fmt;
 
     pub fn serialize<S>(values: &[String], serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -1103,13 +1116,37 @@ pub(crate) mod smallvec_or_string {
         }
     }
 
-    pub fn deserialize<'de, D, const N: usize>(deserializer: D) -> Result<SmallVec<[String; N]>, D::Error>
+    pub fn deserialize<'de, D, const N: usize>(
+        deserializer: D,
+    ) -> Result<SmallVec<[String; N]>, D::Error>
     where
         D: Deserializer<'de>,
     {
-        Ok(match VecOrStr::deserialize(deserializer)? {
-            VecOrStr::Str(s) => { let mut v = SmallVec::new(); v.push(s); v },
-            VecOrStr::Vec(v) => v,
-        })
+        struct V<const N: usize>;
+        impl<'de, const N: usize> Visitor<'de> for V<N> {
+            type Value = SmallVec<[String; N]>;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a string or an array of strings")
+            }
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                let mut out = SmallVec::new();
+                out.push(v.to_owned());
+                Ok(out)
+            }
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                let mut out = SmallVec::new();
+                out.push(v);
+                Ok(out)
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                let mut out = SmallVec::new();
+                while let Some(s) = seq.next_element::<String>()? {
+                    out.push(s);
+                }
+                Ok(out)
+            }
+        }
+        deserializer.deserialize_any(V::<N>)
     }
 }

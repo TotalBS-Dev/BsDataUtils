@@ -68,7 +68,7 @@ pub struct CommonCustomDataV3 {
     pub uninteractable: bool,
     #[cfg(feature = "tracks")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub animation: Option<AnimationV3>,
+    pub animation: Option<Box<AnimationV3>>,
 
     #[cfg(feature = "chroma")]
     #[serde(skip_serializing_if = "Option::is_none")]

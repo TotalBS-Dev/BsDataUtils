@@ -79,7 +79,7 @@ pub struct CommonCustomDataV2 {
     #[cfg(feature = "tracks")]
     #[serde(rename = "_animation")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub animation: Option<AnimationV2>,
+    pub animation: Option<Box<AnimationV2>>,
 
     #[cfg(feature = "chroma")]
     #[serde(rename = "_color")]

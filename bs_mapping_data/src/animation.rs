@@ -122,12 +122,11 @@ impl From<crate::animation_v3::CustomEventV3> for CustomEvent {
 /// serializing this is NOT the same as serializing the value of one of the variants.
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
-#[allow(clippy::large_enum_variant)]
 pub enum Animation {
     #[cfg(feature = "v2")]
-    V2(crate::animation_v2::AnimationV2),
+    V2(Box<crate::animation_v2::AnimationV2>),
     #[cfg(feature = "v3")]
-    V3(crate::animation_v3::AnimationV3),
+    V3(Box<crate::animation_v3::AnimationV3>),
 }
 
 pub struct PropertiesIter<'a, const N: usize> {
@@ -205,13 +204,27 @@ impl Animation {
 #[cfg(feature = "v2")]
 impl From<crate::animation_v2::AnimationV2> for Animation {
     fn from(value: crate::animation_v2::AnimationV2) -> Self {
-        Self::V2(value)
+        Self::V2(Box::new(value))
     }
 }
 
 #[cfg(feature = "v3")]
 impl From<crate::animation_v3::AnimationV3> for Animation {
     fn from(value: crate::animation_v3::AnimationV3) -> Self {
+        Self::V3(Box::new(value))
+    }
+}
+
+#[cfg(feature = "v2")]
+impl From<Box<crate::animation_v2::AnimationV2>> for Animation {
+    fn from(value: Box<crate::animation_v2::AnimationV2>) -> Self {
+        Self::V2(value)
+    }
+}
+
+#[cfg(feature = "v3")]
+impl From<Box<crate::animation_v3::AnimationV3>> for Animation {
+    fn from(value: Box<crate::animation_v3::AnimationV3>) -> Self {
         Self::V3(value)
     }
 }
@@ -282,7 +295,7 @@ impl FromStr for ModifierOperation {
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq)]
 pub struct ModifierValue {
-    pub operands: SmallVec<[PointValue; 4]>,
+    pub operands: SmallVec<[PointValue; 2]>,
     pub operation: ModifierOperation,
     pub modifiers: Vec<ModifierValue>,
 }
@@ -295,7 +308,7 @@ pub struct ModifierValue {
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq)]
 pub struct PointDef {
-    pub values: SmallVec<[PointValue; 4]>,
+    pub values: SmallVec<[PointValue; 2]>,
     pub time: f32,
     pub modifiers: Vec<ModifierValue>,
     pub easing: Option<NoodleEasing>,
@@ -307,18 +320,18 @@ pub struct PointDef {
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq)]
 pub struct PlainPointDef {
-    pub values: SmallVec<[PointValue; 4]>,
+    pub values: SmallVec<[PointValue; 2]>,
     pub modifiers: Vec<ModifierValue>,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum PointDefinition {
     Reference(String),
     SinglePoint(PlainPointDef),
-    Points(SmallVec<[PointDef; 3]>),
+    Points(SmallVec<[PointDef; 2]>),
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -326,16 +339,16 @@ pub enum PointDefinition {
 #[serde(untagged)]
 pub enum ConcretePointDefinitionRef<'p> {
     SinglePoint(&'p PlainPointDef),
-    Points(&'p SmallVec<[PointDef; 3]>),
+    Points(&'p SmallVec<[PointDef; 2]>),
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum ConcretePointDefinition {
     SinglePoint(PlainPointDef),
-    Points(SmallVec<[PointDef; 3]>),
+    Points(SmallVec<[PointDef; 2]>),
 }
 
 impl PointDefinition {
@@ -453,15 +466,6 @@ impl<'de> Deserialize<'de> for PointDef {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum RawPointDefValue<'s> {
-    #[serde(borrow)]
-    String(&'s str),
-    F32(f32),
-    Array(Vec<Self>),
-}
-
 impl<'s> TryFrom<RawPointDefValue<'s>> for ModifierOperation {
     type Error = ();
     fn try_from(value: RawPointDefValue<'s>) -> Result<Self, Self::Error> {
@@ -529,36 +533,111 @@ impl<'s> TryFrom<Vec<RawPointDefValue<'s>>> for ModifierValue {
 }
 
 
-struct PlainPointDefVisitor;
-impl<'de> Visitor<'de> for PlainPointDefVisitor {
-    type Value = PlainPointDef;
+type Rv<'v> = RawPointDefValue<'v>;
 
-    fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
-        write!(formatter, "a tracks point definition")
-    }
+enum RawPointDefValue<'s> {
+    String(&'s str),
+    F32(f32),
+    Array(Vec<Self>),
+}
 
-    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-    where
-        A: SeqAccess<'de>
-    {
-        let mut values = SmallVec::with_capacity(4);
-        let mut modifiers = Vec::new();
-        let len = seq.size_hint().unwrap_or(0);
-        while let Some(raw_value) = seq.next_element::<RawPointDefValue>()? {
-            match raw_value {
-                RawPointDefValue::String(s) => values.push(PointValue::String(s.to_string())),
-                RawPointDefValue::F32(f) => values.push(PointValue::F32(f)),
-                RawPointDefValue::Array(a) => {
-                    if modifiers.is_empty() {
-                        modifiers.reserve_exact(len.saturating_sub(values.len()).min(1));
-                    }
-                    modifiers.push(a.try_into().map_err(|_| A::Error::custom("failed to parse modifier"))?);
+impl<'de> Deserialize<'de> for RawPointDefValue<'de> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = RawPointDefValue<'de>;
+            fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+                write!(f, "a number, string, or array")
+            }
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> { Ok(Rv::String(v)) }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(4));
+                while let Some(v) = seq.next_element()? {
+                    out.push(v);
                 }
+                Ok(Rv::Array(out))
             }
         }
-        Ok(PlainPointDef {
+        d.deserialize_any(V)
+    }
+}
+
+impl PlainPointDef {
+    fn from_raw<'v>(items: impl IntoIterator<Item = Rv<'v>>) -> Result<Self, String> {
+        let mut values = SmallVec::new();
+        let mut modifiers = Vec::new();
+        for raw in items {
+            match raw {
+                Rv::String(s) => values.push(PointValue::String(s.to_string())),
+                Rv::F32(f) => values.push(PointValue::F32(f)),
+                Rv::Array(a) => modifiers.push(
+                    a.try_into().map_err(|_| "failed to parse modifier".to_string())?,
+                ),
+            }
+        }
+        Ok(Self { values, modifiers })
+    }
+}
+
+impl PointDef {
+    fn from_raw<'v>(items: impl IntoIterator<Item = Rv<'v>>) -> Result<Self, String> {
+        let mut values = SmallVec::new();
+        let mut modifiers = Vec::new();
+        let (mut time, mut easing, mut spline) = (None, None, None);
+
+        #[inline]
+        fn proc(
+            lag: Rv<'_>,
+            next: Option<&Rv<'_>>,
+            values: &mut SmallVec<[PointValue; 2]>,
+            modifiers: &mut Vec<ModifierValue>,
+            time: &mut Option<f32>,
+            easing: &mut Option<NoodleEasing>,
+            spline: &mut Option<Spline>,
+        ) -> Result<(), String> {
+            match (lag, next) {
+                (Rv::F32(t), Some(Rv::String(_) | Rv::Array(_)) | None) => *time = Some(t),
+                (Rv::String(flag), _) if flag.starts_with("ease") => {
+                    *easing = Some(NoodleEasing::from_str(flag).map_err(|e| e.to_string())?);
+                }
+                (Rv::String(flag), _) if flag.starts_with("spline") => {
+                    *spline = Some(Spline::from_str(flag).map_err(|e| e.to_string())?);
+                }
+                (Rv::F32(f), _) => values.push(PointValue::F32(f)),
+                (Rv::String(s), _) if s.starts_with("base") => {
+                    values.push(PointValue::String(s.to_string()));
+                }
+                (Rv::Array(a), _) => modifiers.push(
+                    a.try_into().map_err(|_| "failed to parse modifier".to_string())?,
+                ),
+                (Rv::String(s), _) => {
+                    return Err(format!(
+                        "invalid value string, should start with 'base', 'ease', or 'spline': {s}"
+                    ))
+                }
+            }
+            Ok(())
+        }
+
+        let mut it = items.into_iter();
+        let mut lag = it.next().ok_or("array should not be empty")?;
+        loop {
+            let next = it.next();
+            proc(lag, next.as_ref(), &mut values, &mut modifiers, &mut time, &mut easing, &mut spline)?;
+            match next {
+                Some(n) => lag = n,
+                None => break,
+            }
+        }
+        Ok(PointDef {
             values,
+            time: time.ok_or("time not found")?,
             modifiers,
+            easing,
+            spline,
         })
     }
 }
@@ -566,94 +645,86 @@ impl<'de> Visitor<'de> for PlainPointDefVisitor {
 struct PointDefVisitor;
 impl<'de> Visitor<'de> for PointDefVisitor {
     type Value = PointDef;
-
-    fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
-        write!(formatter, "a tracks point definition")
+    fn expecting(&self, f: &mut Formatter) -> std::fmt::Result { write!(f, "a tracks point definition") }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<PointDef, A::Error> {
+        let mut raw: SmallVec<[Rv; 8]> = SmallVec::new();
+        while let Some(v) = seq.next_element()? { raw.push(v); }
+        PointDef::from_raw(raw).map_err(A::Error::custom)
     }
+}
 
-    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-    where
-        A: SeqAccess<'de>
-    {
-        let mut values = SmallVec::with_capacity(4);
-        let mut modifiers = Vec::new();
-        let mut time = None;
-        let mut easing = None;
-        let mut spline = None;
+struct PlainPointDefVisitor;
+impl<'de> Visitor<'de> for PlainPointDefVisitor {
+    type Value = PlainPointDef;
+    fn expecting(&self, f: &mut Formatter) -> std::fmt::Result { write!(f, "a tracks point definition") }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<PlainPointDef, A::Error> {
+        let mut raw: SmallVec<[Rv; 8]> = SmallVec::new();
+        while let Some(v) = seq.next_element()? { raw.push(v); }
+        PlainPointDef::from_raw(raw).map_err(A::Error::custom)
+    }
+}
 
-        type Rv<'v> = RawPointDefValue<'v>;
+#[inline(always)]
+fn parse_points<'de, A: SeqAccess<'de>>(
+    mut seq: A,
+) -> Result<Result<PlainPointDef, SmallVec<[PointDef; 2]>>, A::Error> {
+    let mut raw: SmallVec<[Rv; 4]> = SmallVec::new();
+    while let Some(v) = seq.next_element::<Rv>()? { raw.push(v); }
 
-        fn proc<'de2, A: SeqAccess<'de2>>(
-            lag: RawPointDefValue<'_>,
-            next: Option<&RawPointDefValue<'_>>,
-            values: &mut SmallVec<[PointValue; 4]>,
-            modifiers: &mut Vec<ModifierValue>,
-            time: &mut Option<f32>,
-            easing: &mut Option<NoodleEasing>,
-            spline: &mut Option<Spline>,
-        ) -> Result<(), <A as SeqAccess<'de2>>::Error> {
+    if matches!(raw.first(), Some(Rv::Array(_))) {
+        let mut pts = SmallVec::new();
+        for item in raw {
+            let Rv::Array(inner) = item else {
+                return Err(A::Error::custom("mixed point list"));
+            };
+            pts.push(PointDef::from_raw(inner).map_err(A::Error::custom)?);
+        }
+        Ok(Err(pts))
+    } else {
+        Ok(Ok(PlainPointDef::from_raw(raw).map_err(A::Error::custom)?))
+    }
+}
 
-            match (lag, next) {
-                // [time, "..."] / [time, [mod]] / [time]
-                (Rv::F32(t), Some(Rv::String(_) | Rv::Array(_)) | Option::None) => {
-                    *time = Some(t);
-                }
-                // ["ease.*", ...]
-                (Rv::String(flag), _) if flag.starts_with("ease") => {
-                    *easing = Some(NoodleEasing::from_str(flag).map_err(|e| A::Error::custom(e))?);
-                }
-                // ["spline.*", ...]
-                (Rv::String(flag), _) if flag.starts_with("spline") => {
-                    *spline = Some(Spline::from_str(flag).map_err(|e| A::Error::custom(e))?);
-                }
-                (Rv::F32(f), _) => {
-                    values.push(PointValue::F32(f));
-                }
-                (Rv::String(s), _) if s.starts_with("base") => {
-                    values.push(PointValue::String(s.to_string()));
-                }
-                (Rv::Array(a), _) => {
-                    modifiers.push(a.try_into().map_err(|_| A::Error::custom("failed to parse modifier"))?);
-                }
-                (Rv::String(s), _) => {
-                    return Err(A::Error::custom(format!("invalid value string, should start with 'base', 'ease', or 'spline': {s}")))
-                }
+impl<'de> Deserialize<'de> for PointDefinition {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = PointDefinition;
+            fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+                write!(f, "a point reference, point, or list of points")
             }
-
-            Ok(())
+            fn visit_str<E>(self, v: &str) -> Result<PointDefinition, E> {
+                Ok(PointDefinition::Reference(v.to_owned()))
+            }
+            fn visit_string<E>(self, v: String) -> Result<PointDefinition, E> {
+                Ok(PointDefinition::Reference(v))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<PointDefinition, A::Error> {
+                Ok(match parse_points(seq)? {
+                    Ok(single) => PointDefinition::SinglePoint(single),
+                    Err(pts) => PointDefinition::Points(pts),
+                })
+            }
         }
+        d.deserialize_any(V)
+    }
+}
 
-        let mut lag = seq.next_element()?
-            .ok_or_else(|| A::Error::custom("array should not be empty"))?;
-
-        while let Some(next) = seq.next_element()? {
-            proc::<A>(
-                lag,
-                Some(&next),
-                &mut values,
-                &mut modifiers,
-                &mut time,
-                &mut easing,
-                &mut spline,
-            )?;
-            lag = next;
+impl<'de> Deserialize<'de> for ConcretePointDefinition {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = ConcretePointDefinition;
+            fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+                write!(f, "a point or list of points")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<ConcretePointDefinition, A::Error> {
+                Ok(match parse_points(seq)? {
+                    Ok(single) => ConcretePointDefinition::SinglePoint(single),
+                    Err(pts) => ConcretePointDefinition::Points(pts),
+                })
+            }
         }
-        proc::<A>(
-            lag,
-            None,
-            &mut values,
-            &mut modifiers,
-            &mut time,
-            &mut easing,
-            &mut spline,
-        )?;
-
-        Ok(PointDef {
-            values,
-            time: time.ok_or_else(|| A::Error::custom("time not found"))?,
-            modifiers,
-            easing,
-            spline,
-        })
+        d.deserialize_seq(V)
     }
 }
