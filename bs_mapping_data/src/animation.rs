@@ -247,24 +247,68 @@ impl FromStr for Spline {
 pub enum PointValue {
     String(String),
     F32(f32),
-    Array(Vec<Self>),
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ModifierOperation {
+    #[default]
+    OpNone,
+    OpAdd,
+    OpSub,
+    OpMul,
+    OpDiv,
+}
+
+impl FromStr for ModifierOperation {
+    type Err = ();
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s {
+            "opNone" => Self::OpNone,
+            "opAdd" => Self::OpAdd,
+            "opSub" => Self::OpSub,
+            "opMul" => Self::OpMul,
+            "opDiv" => Self::OpDiv,
+            _ => return Err(())
+        })
+    }
+}
+
+/// Format:
+/// `[ operands+, operation, modifiers* ]`
+/// example:
+/// `[2, 3, "opMul", [4, 4, "opAdd"]]`
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, PartialEq)]
+pub struct ModifierValue {
+    pub operands: SmallVec<[PointValue; 4]>,
+    pub operation: ModifierOperation,
+    pub modifiers: Vec<ModifierValue>,
 }
 
 
+/// Format:
+/// `[ values+, time, modifiers*, easing?, spline?]`
+/// example:
+/// `["baseHeadPosition.xy", 2, 0.5, [0.5, 1, 1, "opMul"], "easeInOutQuad", "splineCatmullRom"]`
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq)]
 pub struct PointDef {
     pub values: SmallVec<[PointValue; 4]>,
     pub time: f32,
+    pub modifiers: Vec<ModifierValue>,
     pub easing: Option<NoodleEasing>,
     pub spline: Option<Spline>,
 }
 
+/// Format:
+/// `[ values+, modifiers* ]`
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Clone, PartialEq)]
 pub struct PlainPointDef {
     pub values: SmallVec<[PointValue; 4]>,
+    pub modifiers: Vec<ModifierValue>,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -329,6 +373,7 @@ impl Serialize for PointDef {
         let mut s = serializer.serialize_seq(Some(
             self.values.len()
                 + 1
+                + self.modifiers.len()
                 + if self.easing.is_some() { 1 } else { 0 }
                 + if self.spline.is_some() { 1 } else { 0 }
         ))?;
@@ -336,6 +381,9 @@ impl Serialize for PointDef {
             s.serialize_element(val)?;
         }
         s.serialize_element(&self.time)?;
+        for val in self.modifiers.iter() {
+            s.serialize_element(val)?;
+        }
         if let Some(easing) = self.easing {
             s.serialize_element(&easing)?;
         }
@@ -346,6 +394,56 @@ impl Serialize for PointDef {
     }
 }
 
+impl Serialize for ModifierValue {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut s = serializer.serialize_seq(Some(
+            self.operands.len()
+            + 1
+            + self.modifiers.len()
+        ))?;
+        for val in self.operands.iter() {
+            s.serialize_element(val)?;
+        }
+        s.serialize_element(&self.operation)?;
+        for val in self.modifiers.iter() {
+            s.serialize_element(val)?;
+        }
+        s.end()
+    }
+}
+
+impl Serialize for PlainPointDef {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut s = serializer.serialize_seq(Some(
+            self.values.len()
+            + self.modifiers.len()
+        ))?;
+        for val in self.values.iter() {
+            s.serialize_element(val)?;
+        }
+        for val in self.modifiers.iter() {
+            s.serialize_element(val)?;
+        }
+        s.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for PlainPointDef {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_seq(PlainPointDefVisitor)
+    }
+}
+
+
 impl<'de> Deserialize<'de> for PointDef {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -355,138 +453,207 @@ impl<'de> Deserialize<'de> for PointDef {
     }
 }
 
-impl<'de> Deserialize<'de> for PointValue {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl<'de> Visitor<'de> for V {
-            type Value = PointValue;
-            fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
-                write!(f, "a number, string, or array")
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawPointDefValue<'s> {
+    #[serde(borrow)]
+    String(&'s str),
+    F32(f32),
+    Array(Vec<Self>),
+}
+
+impl<'s> TryFrom<RawPointDefValue<'s>> for ModifierOperation {
+    type Error = ();
+    fn try_from(value: RawPointDefValue<'s>) -> Result<Self, Self::Error> {
+        match value {
+            RawPointDefValue::String(s) => Self::from_str(s),
+            _ => Err(())
+        }
+    }
+}
+
+impl<'s> TryFrom<RawPointDefValue<'s>> for PointValue {
+    type Error = ();
+    fn try_from(value: RawPointDefValue<'s>) -> Result<Self, Self::Error> {
+        match value {
+            RawPointDefValue::String(s) => Ok(Self::String(s.to_string())),
+            RawPointDefValue::F32(f) => Ok(Self::F32(f)),
+            _ => Err(())
+        }
+    }
+}
+
+impl<'s> TryFrom<RawPointDefValue<'s>> for ModifierValue {
+    type Error = ();
+    fn try_from(value: RawPointDefValue<'s>) -> Result<Self, Self::Error> {
+        match value {
+            RawPointDefValue::Array(a) => a.try_into(),
+            _ => Err(())
+        }
+    }
+}
+
+impl<'s> TryFrom<Vec<RawPointDefValue<'s>>> for ModifierValue {
+    type Error = ();
+
+    fn try_from(value: Vec<RawPointDefValue<'s>>) -> Result<Self, Self::Error> {
+        let split = value.iter().enumerate().find_map(|(i, r)| {
+            if let RawPointDefValue::String(s) = r
+                && s.starts_with("op")
+            {
+                Some(i)
+            } else {
+                None
             }
-            fn visit_i64<E>(self, v: i64) -> Result<PointValue, E> { Ok(PointValue::F32(v as f32)) }
-            fn visit_u64<E>(self, v: u64) -> Result<PointValue, E> { Ok(PointValue::F32(v as f32)) }
-            fn visit_f64<E>(self, v: f64) -> Result<PointValue, E> { Ok(PointValue::F32(v as f32)) }
-            fn visit_str<E>(self, v: &str) -> Result<PointValue, E> { Ok(PointValue::String(v.to_owned())) }
-            fn visit_string<E>(self, v: String) -> Result<PointValue, E> { Ok(PointValue::String(v)) }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<PointValue, A::Error> {
-                let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(16));
-                while let Some(v) = seq.next_element()? { out.push(v); }
-                Ok(PointValue::Array(out))
+        }).ok_or(())?;
+
+        let mut operands = SmallVec::with_capacity(split);
+        let mut operation = Default::default();
+        let mut modifiers = Vec::with_capacity(value.len().saturating_sub(split+1));
+        for (i, val) in value.into_iter().enumerate() {
+            if i < split {
+                operands.push(val.try_into()?);
+            } else if i == split {
+                operation = val.try_into()?;
+            } else {
+                modifiers.push(val.try_into()?);
             }
         }
-        d.deserialize_any(V)
+
+        Ok(Self {
+            operands,
+            operation,
+            modifiers,
+        })
+    }
+}
+
+
+struct PlainPointDefVisitor;
+impl<'de> Visitor<'de> for PlainPointDefVisitor {
+    type Value = PlainPointDef;
+
+    fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
+        write!(formatter, "a tracks point definition")
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>
+    {
+        let mut values = SmallVec::with_capacity(4);
+        let mut modifiers = Vec::new();
+        let len = seq.size_hint().unwrap_or(0);
+        while let Some(raw_value) = seq.next_element::<RawPointDefValue>()? {
+            match raw_value {
+                RawPointDefValue::String(s) => values.push(PointValue::String(s.to_string())),
+                RawPointDefValue::F32(f) => values.push(PointValue::F32(f)),
+                RawPointDefValue::Array(a) => {
+                    if modifiers.is_empty() {
+                        modifiers.reserve_exact(len.saturating_sub(values.len()).min(1));
+                    }
+                    modifiers.push(a.try_into().map_err(|_| A::Error::custom("failed to parse modifier"))?);
+                }
+            }
+        }
+        Ok(PlainPointDef {
+            values,
+            modifiers,
+        })
     }
 }
 
 struct PointDefVisitor;
 impl<'de> Visitor<'de> for PointDefVisitor {
     type Value = PointDef;
+
     fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
         write!(formatter, "a tracks point definition")
     }
+
     fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
     where
-        A: SeqAccess<'de>,
+        A: SeqAccess<'de>
     {
-        // 7 = up to 4 points, time, easing, and spline all fit on stack.
-        let mut values: SmallVec<[_; 7]> = if let Some(l) = seq.size_hint() {
-            SmallVec::with_capacity(l)
-        } else {
-            SmallVec::new()
-        };
-        while let Some(v) = seq.next_element()? {
-            values.push(v);
-        }
+        let mut values = SmallVec::with_capacity(4);
+        let mut modifiers = Vec::new();
+        let mut time = None;
+        let mut easing = None;
+        let mut spline = None;
 
-        let p: PointValue = values.pop().ok_or_else(|| A::Error::custom("Point definition expected at least 1 point value and a time value"))?;
-        if values.is_empty() {
-            return Err(A::Error::custom("Invalid Point definition structure"));
-        }
-        match &p {
-            PointValue::F32(time) => {
-                let mut values2 = SmallVec::with_capacity(values.len());
-                for v in values {
-                    values2.push(v);
+        type Rv<'v> = RawPointDefValue<'v>;
+
+        fn proc<'de2, A: SeqAccess<'de2>>(
+            lag: RawPointDefValue<'_>,
+            next: Option<&RawPointDefValue<'_>>,
+            values: &mut SmallVec<[PointValue; 4]>,
+            modifiers: &mut Vec<ModifierValue>,
+            time: &mut Option<f32>,
+            easing: &mut Option<NoodleEasing>,
+            spline: &mut Option<Spline>,
+        ) -> Result<(), <A as SeqAccess<'de2>>::Error> {
+
+            match (lag, next) {
+                // [time, "..."] / [time, [mod]] / [time]
+                (Rv::F32(t), Some(Rv::String(_) | Rv::Array(_)) | Option::None) => {
+                    *time = Some(t);
                 }
-                Ok(PointDef {
-                    values: values2,
-                    time: *time,
-                    easing: None,
-                    spline: None,
-                })
-            },
-            PointValue::String(maybe_spline) => {
-                if maybe_spline.starts_with("ease") {
-                    let easing: NoodleEasing = maybe_spline.parse().map_err(A::Error::custom)?;
-
-                    let time: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
-
-                    match &time {
-                        PointValue::F32(time) => {
-                            let mut values2 = SmallVec::with_capacity(values.len());
-                            for v in values {
-                                values2.push(v);
-                            }
-                            Ok(PointDef {
-                                values: values2,
-                                time: *time,
-                                easing: Some(easing),
-                                spline: None,
-                            })
-                        },
-                        _ => Err(A::Error::custom("Point definition expected a time float value before easing value"))
-                    }
-                } else {
-                    let spline: Spline = maybe_spline.parse().map_err(A::Error::custom)?;
-
-                    let p: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
-                    if values.is_empty() {
-                        return Err(A::Error::custom("Invalid Point definition structure"));
-                    }
-                    match &p {
-                        PointValue::F32(time) => {
-                            let mut values2 = SmallVec::with_capacity(values.len());
-                            for v in values {
-                                values2.push(v);
-                            }
-                            Ok(PointDef {
-                                values: values2,
-                                time: *time,
-                                easing: None,
-                                spline: Some(spline),
-                            })
-                        },
-                        PointValue::String(s) => {
-                            let easing: NoodleEasing = s.parse().map_err(A::Error::custom)?;
-
-                            let p: PointValue = values.pop().ok_or_else(|| A::Error::custom("Invalid Point definition structure"))?;
-                            if values.is_empty() {
-                                return Err(A::Error::custom("Invalid Point definition structure"));
-                            }
-                            match &p {
-                                PointValue::F32(time) => {
-                                    let mut values2 = SmallVec::with_capacity(values.len());
-                                    for v in values {
-                                        values2.push(v);
-                                    }
-                                    Ok(PointDef {
-                                        values: values2,
-                                        time: *time,
-                                        easing: Some(easing),
-                                        spline: Some(spline),
-                                    })
-                                },
-                                _ => Err(A::Error::custom("Point definition expected a time float value"))
-                            }
-                        }
-                        _ => Err(A::Error::custom("Point definition expected a time float value"))
-                    }
+                // ["ease.*", ...]
+                (Rv::String(flag), _) if flag.starts_with("ease") => {
+                    *easing = Some(NoodleEasing::from_str(flag).map_err(|e| A::Error::custom(e))?);
+                }
+                // ["spline.*", ...]
+                (Rv::String(flag), _) if flag.starts_with("spline") => {
+                    *spline = Some(Spline::from_str(flag).map_err(|e| A::Error::custom(e))?);
+                }
+                (Rv::F32(f), _) => {
+                    values.push(PointValue::F32(f));
+                }
+                (Rv::String(s), _) if s.starts_with("base") => {
+                    values.push(PointValue::String(s.to_string()));
+                }
+                (Rv::Array(a), _) => {
+                    modifiers.push(a.try_into().map_err(|_| A::Error::custom("failed to parse modifier"))?);
+                }
+                (Rv::String(s), _) => {
+                    return Err(A::Error::custom(format!("invalid value string, should start with 'base', 'ease', or 'spline': {s}")))
                 }
             }
-            PointValue::Array(_) => Err(A::Error::custom("Point definition expected a time float value"))
+
+            Ok(())
         }
 
+        let mut lag = seq.next_element()?
+            .ok_or_else(|| A::Error::custom("array should not be empty"))?;
 
+        while let Some(next) = seq.next_element()? {
+            proc::<A>(
+                lag,
+                Some(&next),
+                &mut values,
+                &mut modifiers,
+                &mut time,
+                &mut easing,
+                &mut spline,
+            )?;
+            lag = next;
+        }
+        proc::<A>(
+            lag,
+            None,
+            &mut values,
+            &mut modifiers,
+            &mut time,
+            &mut easing,
+            &mut spline,
+        )?;
+
+        Ok(PointDef {
+            values,
+            time: time.ok_or_else(|| A::Error::custom("time not found"))?,
+            modifiers,
+            easing,
+            spline,
+        })
     }
 }
-

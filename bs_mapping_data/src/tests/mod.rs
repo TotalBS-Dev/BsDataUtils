@@ -18,6 +18,8 @@ pub enum DataError {
     IoError(#[from] std::io::Error),
     #[error(transparent)]
     JsonError(#[from] serde_json::Error),
+    #[error("{0}")]
+    Custom(String),
 }
 
 pub fn try_parse_info(map_folder: &Path) -> Result<Option<InfoFile>, DataError> {
@@ -75,8 +77,8 @@ pub fn try_parse_beatmap(map_file: &Path) -> Result<BeatmapFile, DataError> {
 #[test]
 pub fn test_point_defs() -> Result<(), DataError> {
     let data = &[
-        r#"[[-4,0,0,0],[-4,0,0,0.1],[4,0,0,0.2,"easeInOutQuad"],[-5,0,0,0.3,"easeInOutQuad"],[-2.5,0,0,0.35,"easeInQuad"],[0,0,0,0.42,"easeOutBack"],[0,0,0,0.5]]"#,
-        r#"[0, 0, 0]"#,
+        r#"[[-4.0,0.0,0.0,0.0],[-4.0,0.0,0.0,0.1],[4.0,0.0,0.0,0.2,"easeInOutQuad"],[-5.0,0.0,0.0,0.3,"easeInOutQuad"],[-2.5,0.0,0.0,0.35,"easeInQuad"],[0.0,0.0,0.0,0.42,"easeOutBack"],[0.0,0.0,0.0,0.5]]"#,
+        r#"[0.0,0.0,0.0]"#,
         r#""some reference""#,
     ];
     for data in data {
@@ -86,7 +88,11 @@ pub fn test_point_defs() -> Result<(), DataError> {
 
         let round_trip = serde_json::to_string(&points);
         println!("round-trip: {round_trip:?}");
-        round_trip?;
+        let rt = round_trip?;
+        if rt != *data {
+            eprintln!("round trip doesn't match:\n{data}\n{rt}");
+            return Err(DataError::Custom(format!("round trip doesn't match:\n{data}\n{rt}")))
+        };
     }
     Ok(())
 }
@@ -100,6 +106,14 @@ fn test_points() -> Result<(), DataError> {
                 -154,
                 -56,
                 0.125
+            ],
+            [
+                "baseHeadPosition.xy",
+                6,
+                0.2,
+                [3, 2, 1, "opMul"],
+                [4, 4, 4, "opSub", ["baseHeadLocalPosition", "opDiv"]],
+                "easeInQuint"
             ],
             [
                 0,
