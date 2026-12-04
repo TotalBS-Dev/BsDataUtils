@@ -3,7 +3,7 @@ use std::ops::Not;
 use std::ops::{Deref, DerefMut};
 use fast_serde_flatten::FastDeserialize;
 use serde::{Deserialize, Serialize};
-use crate::animation::PointDefinition;
+use crate::animation::{ConcretePointDefinition, PointDefinition};
 use crate::animation_v2::{AnimationV2, CustomEventV2};
 use crate::custom_data::*;
 
@@ -15,7 +15,7 @@ pub struct PointDefV2 {
     #[serde(rename = "_name")]
     pub name: String,
     #[serde(rename = "_points")]
-    pub points: PointDefinition,
+    pub points: ConcretePointDefinition,
 }
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]

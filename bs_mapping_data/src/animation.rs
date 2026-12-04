@@ -278,14 +278,17 @@ pub enum PointDefinition {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(untagged)]
 pub enum ConcretePointDefinitionRef<'p> {
     SinglePoint(&'p PlainPointDef),
     Points(&'p SmallVec<[PointDef; 3]>),
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
 pub enum ConcretePointDefinition {
     SinglePoint(PlainPointDef),
     Points(SmallVec<[PointDef; 3]>),
@@ -305,6 +308,15 @@ impl PointDefinition {
             Self::Reference(_) => None,
             Self::SinglePoint(p) => Some(ConcretePointDefinition::SinglePoint(p)),
             Self::Points(p) => Some(ConcretePointDefinition::Points(p)),
+        }
+    }
+}
+
+impl ConcretePointDefinition {
+    pub fn as_concrete_ref(&self) -> ConcretePointDefinitionRef<'_> {
+        match self {
+            Self::SinglePoint(p) => ConcretePointDefinitionRef::SinglePoint(p),
+            Self::Points(p) => ConcretePointDefinitionRef::Points(p),
         }
     }
 }

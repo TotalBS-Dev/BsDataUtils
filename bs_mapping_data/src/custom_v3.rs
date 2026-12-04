@@ -2,7 +2,7 @@ use crate::vec_or_string;
 use std::ops::{Deref, DerefMut, Not};
 use fast_serde_flatten::FastDeserialize;
 use serde::Serialize;
-use crate::animation::PointDefinition;
+use crate::animation::{ConcretePointDefinition, PointDefinition};
 use crate::animation_v3::{AnimationV3, CustomEventV3};
 use crate::custom_data::{ColorVec4, OptVec2, OptVec3, RotationVec3};
 use crate::v3::{BombNoteV3, ChainV3, ColorNoteV3, ObstacleV3};
@@ -25,7 +25,7 @@ pub struct BeatmapFileCustomDataV3 {
 
     #[cfg(feature = "tracks")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub point_definitions: Option<ahash::HashMap<String, PointDefinition>>,
+    pub point_definitions: Option<ahash::HashMap<String, ConcretePointDefinition>>,
 
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom_events: Vec<CustomEventV3>,
