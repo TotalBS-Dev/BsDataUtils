@@ -3,7 +3,7 @@ use std::ops::Not;
 use std::ops::{Deref, DerefMut};
 use fast_serde_flatten::FastDeserialize;
 use serde::{Deserialize, Serialize};
-use crate::animation::{ConcretePointDefinition, PointDefinition};
+use crate::animation::ConcretePointDefinition;
 use crate::animation_v2::{AnimationV2, CustomEventV2};
 use crate::custom_data::*;
 

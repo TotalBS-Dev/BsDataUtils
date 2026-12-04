@@ -2,7 +2,7 @@ use crate::vec_or_string;
 use std::ops::{Deref, DerefMut, Not};
 use fast_serde_flatten::FastDeserialize;
 use serde::Serialize;
-use crate::animation::{ConcretePointDefinition, PointDefinition};
+use crate::animation::ConcretePointDefinition;
 use crate::animation_v3::{AnimationV3, CustomEventV3};
 use crate::custom_data::{ColorVec4, OptVec2, OptVec3, RotationVec3};
 use crate::v3::{BombNoteV3, ChainV3, ColorNoteV3, ObstacleV3};
