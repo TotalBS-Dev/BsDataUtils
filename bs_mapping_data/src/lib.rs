@@ -8,6 +8,8 @@ use std::hint::unreachable_unchecked;
 use std::{fs, io};
 use std::path::Path;
 use crate::easing::Easing;
+use serde::de::IgnoredAny;
+use serde_json::value::RawValue;
 
 #[cfg(not(any(feature = "v2", feature = "v3", feature = "v4")))]
 compile_error!("You need v2, v3, and/or v4 enabled as a feature");
@@ -769,7 +771,7 @@ impl VersionClass {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum InfoFile {
@@ -780,7 +782,7 @@ pub enum InfoFile {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum BeatmapFile {
@@ -793,7 +795,7 @@ pub enum BeatmapFile {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum AudioDataFile {
@@ -861,6 +863,100 @@ impl AudioDataFile {
 }
 
 // extra helpers
+
+#[derive(Deserialize)]
+struct VersionPeek {
+    #[serde(rename = "_version")]
+    underscore: Option<IgnoredAny>,
+    version: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Family {
+    V2,
+    V3,
+    V4,
+    Unknown,
+}
+
+fn check_family(s: &str) -> Family {
+    let Ok(p) = serde_json::from_str::<VersionPeek>(s) else {
+        return Family::Unknown;
+    };
+    if p.underscore.is_some() {
+        return Family::V2;
+    }
+    match p.version.as_ref().and_then(|v| v.as_str()) {
+        Some(v) if v.starts_with('3') => Family::V3,
+        Some(v) if v.starts_with('4') => Family::V4,
+        _ => Family::Unknown,
+    }
+}
+
+fn parse<T: serde::de::DeserializeOwned, E: serde::de::Error>(s: &str) -> Result<T, E> {
+    serde_json::from_str(s).map_err(E::custom)
+}
+
+impl<'de> Deserialize<'de> for BeatmapFile {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw = <&'de RawValue>::deserialize(d)?;
+        let s = raw.get();
+        match check_family(s) {
+            #[cfg(feature = "v2")]
+            Family::V2 => return parse(s).map(Self::V2),
+            #[cfg(feature = "v3")]
+            Family::V3 => return parse(s).map(Self::V3),
+            #[cfg(feature = "v4")]
+            Family::V4 => return parse(s).map(Self::V4),
+            _ => {}
+        }
+        #[cfg(feature = "v2")]
+        if let Ok(v) = serde_json::from_str(s) { return Ok(Self::V2(v)); }
+        #[cfg(feature = "v3")]
+        if let Ok(v) = serde_json::from_str(s) { return Ok(Self::V3(v)); }
+        #[cfg(feature = "v4")]
+        if let Ok(v) = serde_json::from_str(s) { return Ok(Self::V4(v)); }
+        Err(D::Error::custom("data did not match any variant of BeatmapFile"))
+    }
+}
+
+impl<'de> Deserialize<'de> for InfoFile {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw = <&'de RawValue>::deserialize(d)?;
+        let s = raw.get();
+        match check_family(s) {
+            #[cfg(any(feature = "v2", feature = "v3"))]
+            Family::V2 => return parse(s).map(Self::V2),
+            #[cfg(feature = "v4")]
+            Family::V4 => return parse(s).map(Self::V4),
+            _ => {}
+        }
+        #[cfg(any(feature = "v2", feature = "v3"))]
+        if let Ok(v) = serde_json::from_str(s) { return Ok(Self::V2(v)); }
+        #[cfg(feature = "v4")]
+        if let Ok(v) = serde_json::from_str(s) { return Ok(Self::V4(v)); }
+        Err(D::Error::custom("data did not match any variant of InfoFile"))
+    }
+}
+
+impl<'de> Deserialize<'de> for AudioDataFile {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw = <&'de RawValue>::deserialize(d)?;
+        let s = raw.get();
+        match check_family(s) {
+            #[cfg(any(feature = "v2", feature = "v3"))]
+            Family::V2 => return parse(s).map(Self::V2),
+            #[cfg(feature = "v4")]
+            Family::V4 => return parse(s).map(Self::V4),
+            _ => {}
+        }
+        #[cfg(any(feature = "v2", feature = "v3"))]
+        if let Ok(v) = serde_json::from_str(s) { return Ok(Self::V2(v)); }
+        #[cfg(feature = "v4")]
+        if let Ok(v) = serde_json::from_str(s) { return Ok(Self::V4(v)); }
+        Err(D::Error::custom("data did not match any variant of AudioDataFile"))
+    }
+}
 
 macro_rules! convert_int {
     ($cl:ty: $values:pat) => {

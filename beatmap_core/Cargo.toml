@@ -10,8 +10,7 @@ tracing = ["dep:tracing", "dep:tracing-subscriber", "dep:tracing-appender"]
 beatcraft_worldspace = []
 
 [dependencies]
-beatmap_core_proc = { git = "https://github.com/TotalBS-Dev/BsDataUtils" }
-bs-mapping-data = { git = "https://github.com/TotalBS-Dev/BsDataUtils", rev = "edcae67" }
+
 glam = { version = "0.34.3" }
 
 tracing = { version = "0.1.44", optional = true }
@@ -20,7 +19,14 @@ tracing-appender = { version = "0.2.5", optional = true }
 thiserror = "2.0"
 smallvec = "1.16"
 
-#tracks_rs = { path = "../../tracks-rs", default-features = false, features = ["debug"] }
-tracks_rs = { git = "https://github.com/westbot657/tracks-rs", default-features = false, features = ["json", "debug"], rev = "ee8a765" }
+beatmap_core_proc = { path = "../beatmap_core_proc" }
+#beatmap_core_proc = { git = "https://github.com/TotalBS-Dev/BsDataUtils" }
+
+bs-mapping-data = { path = "../bs_mapping_data", features = ["all-versions", "heck"] }
+#bs-mapping-data = { git = "https://github.com/TotalBS-Dev/BsDataUtils", rev = "7d88a83" }
+
+tracks_rs = { path = "../../tracks-rs", default-features = false, features = ["json", "debug"] }
+#tracks_rs = { git = "https://github.com/westbot657/tracks-rs", default-features = false, features = ["json", "debug"], rev = "cfc5f32" }
+
 ahash = "0.8.13"
 
