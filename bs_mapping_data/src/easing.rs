@@ -183,7 +183,7 @@ easing! {Easing, x
     "Quad       (IO)":   3 : "easeInOutQuad" : EaseInOutQuad => { let x = x - 0.5; (x - x * x.abs()) * 2. + 0.5 }
     "Sine       (I) ":   4 : "easeInSine" : EaseInSine => 1. - (x * FRAC_PI_2).cos()
     "Sine        (O)":   5 : "easeOutSine" : EaseOutSine => (x * FRAC_PI_2).sin()
-    "Sine       (IO)":   6 : "easeInOutSine" : EaseInOutSine => -((x * PI).cos() - 1.) / 2.
+    "Sine       (IO)":   6 : "easeInOutSine" : EaseInOutSine => { let x = (FRAC_PI_2 * x).sin(); x * x }
     "Cubic      (I) ":   7 : "easeInCubic" : EaseInCubic => x*x*x
     "Cubic       (O)":   8 : "easeOutCubic" : EaseOutCubic => { let x = 1. - x; 1. - (x*x*x) }
     "Cubic      (IO)":   9 : "easeInOutCubic" : EaseInOutCubic => { let f = x - 0.5; let x = f.abs(); ((4. * x - 6.) * x + 3.) * f + 0.5 }

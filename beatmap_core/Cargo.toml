@@ -25,7 +25,7 @@ bs-mapping-data = { path = "../bs_mapping_data", features = ["all-versions", "he
 #bs-mapping-data = { git = "https://github.com/TotalBS-Dev/BsDataUtils", rev = "7d88a83" }
 
 tracks_rs = { path = "../../tracks-rs", default-features = false, features = ["json", "debug"] }
-#tracks_rs = { git = "https://github.com/westbot657/tracks-rs", default-features = false, features = ["json", "debug"], rev = "cfc5f32" }
+#tracks_rs = { git = "https://github.com/bsq-ports/tracks-rs", default-features = false, features = ["json", "debug"] }
 
 ahash = "0.8.13"
 
