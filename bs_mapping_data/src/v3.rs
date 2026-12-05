@@ -380,7 +380,7 @@ pub struct ColorBoostV3 {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct EventBoxGroupV3<E>
 where
-    E: Clone + std::fmt::Debug,
+    E: Clone,
 {
     #[serde(rename = "b")]
     #[serde(default)]
