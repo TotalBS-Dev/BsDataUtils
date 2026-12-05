@@ -244,11 +244,10 @@ impl<'de> Deserialize<'de> for CustomEventV2 {
                         "_time" => beat = map.next_value()?,
                         "_type" => {
                             let t: String = map.next_value()?;
-                            if KNOWN.contains(&t.as_str()) {
-                                if let Some(v) = data_first.take() {
+                            if KNOWN.contains(&t.as_str())
+                                && let Some(v) = data_first.take() {
                                     event = Some(DataSeed(&t).deserialize(v).map_err(A::Error::custom)?);
                                 }
-                            }
                             typ = Some(t);
                         }
                         "_data" => match typ.as_deref() {

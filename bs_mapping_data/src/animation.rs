@@ -614,6 +614,7 @@ impl PointDef {
         let mut flags = SmallVec::new();
 
         #[inline]
+        #[allow(clippy::too_many_arguments)]
         fn proc(
             lag: Rv<'_>,
             next: Option<&Rv<'_>>,

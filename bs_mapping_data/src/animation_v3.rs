@@ -225,11 +225,10 @@ impl<'de> Deserialize<'de> for CustomEventV3 {
                         "b" => beat = map.next_value()?,
                         "t" => {
                             let t: String = map.next_value()?;
-                            if KNOWN_V3.contains(&t.as_str()) {
-                                if let Some(v) = data_first.take() {
+                            if KNOWN_V3.contains(&t.as_str())
+                                && let Some(v) = data_first.take() {
                                     event = Some(DataSeedV3(&t).deserialize(v).map_err(A::Error::custom)?);
                                 }
-                            }
                             typ = Some(t);
                         }
                         "d" => match typ.as_deref() {
