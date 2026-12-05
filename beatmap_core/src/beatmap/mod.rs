@@ -1037,6 +1037,7 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNoteLink<ObjectSourc
     fn get_orientation(&self) -> Quat {
         let loc = self.custom_data.local_rotation;
         Quat::from_xyzw(-loc.x, loc.y, loc.z, -loc.w)
+            * self.orientation
     }
     fn spawn_orientation(&self) -> Quat {
         self.spawn_orientation
