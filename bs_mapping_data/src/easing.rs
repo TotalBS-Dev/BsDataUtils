@@ -8,11 +8,10 @@ macro_rules! easing {
         $( $display:literal : $sentinel:literal : $disp:literal : $name:tt => $func:expr )*
     ) => {
         #[cfg_attr(feature = "debug", derive(Debug))]
-        #[derive(Serialize, Deserialize, Default, Hash, PartialEq, Eq, Copy, Clone)]
+        #[derive(Serialize, Deserialize, Hash, PartialEq, Eq, Copy, Clone)]
         #[serde(rename_all = "camelCase")]
         #[repr(i16)]
-        pub enum $Easing {
-            #[default] $(
+        pub enum $Easing {$(
             $name = $sentinel,
         )*}
 
@@ -82,11 +81,10 @@ macro_rules! easing {
         $( $display:literal : $disp:literal : $name:tt => $func:expr )*
     ) => {
         #[cfg_attr(feature = "debug", derive(Debug))]
-        #[derive(Serialize, Deserialize, Default, Hash, PartialEq, Eq, Copy, Clone)]
+        #[derive(Serialize, Deserialize, Hash, PartialEq, Eq, Copy, Clone)]
         #[serde(rename_all = "camelCase")]
         #[repr(C)]
-        pub enum $Easing {
-            #[default] $(
+        pub enum $Easing {$(
             $name,
         )*}
 
@@ -268,14 +266,13 @@ easing! {NoodleEasing, x
 
 }
 
-impl Easing {
-    /// Different parts of data will disagree on
-    /// whether easeLinear or easeStep is the default,
-    /// so methods for specifically those are provided too.
-    pub const fn is_default(&self) -> bool {
-        matches!(self, Self::EaseStep)
+impl Default for Easing {
+    fn default() -> Self {
+        Self::EaseLinear
     }
+}
 
+impl Easing {
     pub const fn is_linear(&self) -> bool {
         matches!(self, Self::EaseLinear)
     }
@@ -292,14 +289,13 @@ impl Easing {
 
 }
 
-impl NoodleEasing {
-    /// Different parts of data will disagree on
-    /// whether easeLinear or easeStep is the default,
-    /// so methods for specifically those are provided too.
-    pub const fn is_default(&self) -> bool {
-        matches!(self, Self::EaseStep)
+impl Default for NoodleEasing {
+    fn default() -> Self {
+        Self::EaseLinear
     }
+}
 
+impl NoodleEasing {
     pub const fn is_linear(&self) -> bool {
         matches!(self, Self::EaseLinear)
     }
