@@ -56,15 +56,16 @@ pub struct BombNoteV2 {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
 #[serde(try_from = "i32", into = "u8")]
 pub enum ObstacleV2Type {
+    #[default]
     FullHeight = 0,
     Crouch = 1,
     Free = 2,
 }
-convert_int! { ObstacleV2Type: 0..=2 }
+convert_int! { ObstacleV2Type: 0..=2, defaults }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]

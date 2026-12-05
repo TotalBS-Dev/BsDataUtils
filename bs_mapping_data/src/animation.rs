@@ -240,7 +240,7 @@ pub enum Spline {
 }
 
 #[derive(thiserror::Error, Debug)]
-#[error("value is probably not a spline: '{0}'")]
+#[error("value is not a recognized spline: '{0}'")]
 pub struct SplineParseError(String);
 
 impl FromStr for Spline {
@@ -250,6 +250,25 @@ impl FromStr for Spline {
             "splineCatmullRom" => Self::CatmullRom,
             s if s.starts_with("spline") => Self::Unknown(s.to_string()),
             _ => return Err(SplineParseError(s.to_string())),
+        })
+    }
+}
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PointFlag {
+    LerpHSV,
+    #[serde(untagged)]
+    Unknown(String),
+}
+
+impl FromStr for PointFlag {
+    type Err = !;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s {
+            "lerpHSV" => Self::LerpHSV,
+            s => Self::Unknown(s.to_string()),
         })
     }
 }
@@ -313,6 +332,7 @@ pub struct PointDef {
     pub modifiers: Vec<ModifierValue>,
     pub easing: Option<NoodleEasing>,
     pub spline: Option<Spline>,
+    pub flags: SmallVec<[PointFlag; 1]>,
 }
 
 /// Format:
@@ -387,6 +407,7 @@ impl Serialize for PointDef {
             self.values.len()
                 + 1
                 + self.modifiers.len()
+                + self.flags.len()
                 + if self.easing.is_some() { 1 } else { 0 }
                 + if self.spline.is_some() { 1 } else { 0 }
         ))?;
@@ -396,6 +417,9 @@ impl Serialize for PointDef {
         s.serialize_element(&self.time)?;
         for val in self.modifiers.iter() {
             s.serialize_element(val)?;
+        }
+        for flag in self.flags.iter() {
+            s.serialize_element(flag)?;
         }
         if let Some(easing) = self.easing {
             s.serialize_element(&easing)?;
@@ -587,6 +611,7 @@ impl PointDef {
         let mut values = SmallVec::new();
         let mut modifiers = Vec::new();
         let (mut time, mut easing, mut spline) = (None, None, None);
+        let mut flags = SmallVec::new();
 
         #[inline]
         fn proc(
@@ -597,6 +622,7 @@ impl PointDef {
             time: &mut Option<f32>,
             easing: &mut Option<NoodleEasing>,
             spline: &mut Option<Spline>,
+            flags: &mut SmallVec<[PointFlag; 1]>,
         ) -> Result<(), String> {
             match (lag, next) {
                 (Rv::F32(t), Some(Rv::String(_) | Rv::Array(_)) | None) => *time = Some(t),
@@ -613,11 +639,7 @@ impl PointDef {
                 (Rv::Array(a), _) => modifiers.push(
                     a.try_into().map_err(|_| "failed to parse modifier".to_string())?,
                 ),
-                (Rv::String(s), _) => {
-                    return Err(format!(
-                        "invalid value string, should start with 'base', 'ease', or 'spline': {s}"
-                    ))
-                }
+                (Rv::String(s), _) => flags.push(PointFlag::from_str(s).unwrap()),
             }
             Ok(())
         }
@@ -626,7 +648,7 @@ impl PointDef {
         let mut lag = it.next().ok_or("array should not be empty")?;
         loop {
             let next = it.next();
-            proc(lag, next.as_ref(), &mut values, &mut modifiers, &mut time, &mut easing, &mut spline)?;
+            proc(lag, next.as_ref(), &mut values, &mut modifiers, &mut time, &mut easing, &mut spline, &mut flags)?;
             match next {
                 Some(n) => lag = n,
                 None => break,
@@ -638,6 +660,7 @@ impl PointDef {
             modifiers,
             easing,
             spline,
+            flags,
         })
     }
 }
