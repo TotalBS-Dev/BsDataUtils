@@ -3,14 +3,17 @@ use serde::de::{SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Default)]
 pub struct OptVec2(pub [Option<f32>; 2]);
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Default)]
 pub struct OptVec3(pub [Option<f32>; 3]);
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Default)]
 pub struct OptVec4(pub [Option<f32>; 4]);
@@ -61,10 +64,14 @@ macro_rules! impl_opt_vec {
     };
 }
 
+#[cfg(feature = "beatmap")]
 impl_opt_vec!(OptVec2, 2);
+#[cfg(feature = "beatmap")]
 impl_opt_vec!(OptVec3, 3);
+#[cfg(feature = "beatmap")]
 impl_opt_vec!(OptVec4, 4);
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ColorVec4 {
@@ -74,6 +81,7 @@ pub enum ColorVec4 {
     Vec3(Vec3),
 }
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Serialize, Deserialize)]
 pub enum RotationVec3 {
@@ -83,6 +91,7 @@ pub enum RotationVec3 {
     Y(f32),
 }
 
+#[cfg(feature = "info")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SuggestionModName {
@@ -94,6 +103,7 @@ pub enum SuggestionModName {
     Custom(String),
 }
 
+#[cfg(feature = "info")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RequirementModName {
@@ -111,6 +121,7 @@ pub enum RequirementModName {
     Custom(String),
 }
 
+#[cfg(feature = "beatmap")]
 impl OptVec2 {
     pub fn is_some(&self) -> bool {
         self.0.iter().any(|v| v.is_some())
@@ -125,6 +136,8 @@ impl OptVec2 {
         self.0[1]
     }
 }
+
+#[cfg(feature = "beatmap")]
 impl OptVec3 {
     pub fn is_some(&self) -> bool {
         self.0.iter().any(|v| v.is_some())
@@ -150,6 +163,8 @@ impl OptVec3 {
         )
     }
 }
+
+#[cfg(feature = "beatmap")]
 impl OptVec4 {
     pub fn is_some(&self) -> bool {
         self.0.iter().any(|v| v.is_some())
@@ -171,6 +186,7 @@ impl OptVec4 {
     }
 }
 
+#[cfg(feature = "info")]
 impl SuggestionModName {
     pub fn display_name(&self) -> &str {
         match self {
@@ -181,6 +197,7 @@ impl SuggestionModName {
     }
 }
 
+#[cfg(feature = "info")]
 impl RequirementModName {
     pub fn display_name(&self) -> &str {
         match self {

@@ -1,15 +1,28 @@
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use crate::{BeatmapFile, InfoFile};
+
+#[cfg(feature = "beatmap")]
+use crate::BeatmapFile;
+#[cfg(feature = "info")]
+use crate::InfoFile;
+#[cfg(feature = "tracks")]
 use crate::animation::{PointDef, PointDefinition};
+#[cfg(all(feature = "v2", feature = "info"))]
 use crate::info_v2::InfoV2;
+#[cfg(all(feature = "v4", feature = "info"))]
 use crate::info_v4::InfoV4;
+#[cfg(all(feature = "v2", feature = "beatmap"))]
 use crate::v2::BeatmapFileV2;
+#[cfg(all(feature = "v3", feature = "beatmap"))]
 use crate::v3::BeatmapFileV3;
+#[cfg(all(feature = "v4", feature = "beatmap", feature = "lightshow"))]
 use crate::v4::{BeatmapFileV4, LightshowFileV4};
 
+#[cfg(feature = "v2")]
 pub mod v2;
+#[cfg(feature = "v3")]
 pub mod v3;
+#[cfg(feature = "v4")]
 pub mod v4;
 
 #[derive(thiserror::Error, Debug)]
@@ -21,7 +34,7 @@ pub enum DataError {
     #[error("{0}")]
     Custom(String),
 }
-
+#[cfg(all(feature = "info", feature = "v2", feature = "v3", feature = "v4"))]
 pub fn try_parse_info(map_folder: &Path) -> Result<Option<InfoFile>, DataError> {
     for file in std::fs::read_dir(map_folder)? {
         let file = file?;
@@ -52,6 +65,7 @@ pub fn try_parse_info(map_folder: &Path) -> Result<Option<InfoFile>, DataError> 
     Ok(None)
 }
 
+#[cfg(all(feature = "beatmap", feature = "v2", feature = "v3", feature = "v4"))]
 pub fn try_parse_beatmap(map_file: &Path) -> Result<BeatmapFile, DataError> {
     let data = std::fs::read_to_string(map_file)?;
     let v2: Result<BeatmapFileV2, _> = serde_json::from_str(&data);
@@ -74,6 +88,7 @@ pub fn try_parse_beatmap(map_file: &Path) -> Result<BeatmapFile, DataError> {
     }
 }
 
+#[cfg(feature = "tracks")]
 #[test]
 pub fn test_point_defs() -> Result<(), DataError> {
     let data = &[
@@ -97,6 +112,7 @@ pub fn test_point_defs() -> Result<(), DataError> {
     Ok(())
 }
 
+#[cfg(feature = "tracks")]
 #[test]
 fn test_points() -> Result<(), DataError> {
 
@@ -130,6 +146,7 @@ fn test_points() -> Result<(), DataError> {
     Ok(())
 }
 
+#[cfg(all(feature = "info", feature = "beatmap", feature = "v2", feature = "v3", feature = "v4"))]
 #[test]
 pub fn test_deserialize_all() -> Result<(), DataError> {
 

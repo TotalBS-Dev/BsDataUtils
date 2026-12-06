@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "info")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +13,7 @@ pub struct BeatcraftEditorInfo {
     catchall: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
 }
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

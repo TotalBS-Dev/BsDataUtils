@@ -1,13 +1,18 @@
 use std::{fs, path::PathBuf};
 
 use serde_json::Value;
+#[cfg(all(feature = "v3", feature = "tracks"))]
 use crate::animation_v3::{
     AnimateComponentDataV3, AnimateTrackDataV3, AssignPathAnimationDataV3,
     AssignPlayerToTrackDataV3, AssignTrackParentDataV3, CustomEventDataV3,
 };
+#[cfg(all(feature = "v2", feature = "beatmap"))]
 use crate::v2::BeatmapFileV2;
+#[cfg(feature = "beatmap")]
 use crate::v3::BeatmapFileV3;
+#[cfg(feature = "info")]
 use crate::InfoFile;
+#[cfg(all(feature = "info", feature = "v2", feature = "v4"))]
 use crate::tests::try_parse_info;
 
 const DEFAULT_BEATMAPS: &str = "/home/westbot/IdeaProjects/BeatCraft/fabric/run/beatmaps";
@@ -34,6 +39,7 @@ fn known_type_of(v: &Value) -> Option<&str> {
         .filter(|t| KNOWN_V3.contains(t))
 }
 
+#[cfg(all(feature = "v3", feature = "tracks"))]
 /// Re-parses `d` with the typed struct to find out why it fell back.
 fn diagnose(t: &str, v: &Value) -> String {
     let Some(d) = v.as_object().and_then(|o| o.get("d")) else {
@@ -66,6 +72,7 @@ fn truncated(v: &Value, max: usize) -> String {
     format!("{}... ({} bytes total)", &s[..end], s.len())
 }
 
+#[cfg(all(feature = "info", feature = "beatmap"))]
 #[test]
 fn print_malformed_v3_custom_events() -> Result<(), Box<dyn std::error::Error>> {
     let (mut v3_files, mut failed_files) = (0usize, 0usize);

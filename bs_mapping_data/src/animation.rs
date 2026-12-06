@@ -13,6 +13,10 @@ use crate::easing::NoodleEasing;
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
 #[allow(clippy::large_enum_variant)]
+#[cfg_attr(
+    not(all(feature = "v2", feature = "v3")),
+    non_exhaustive
+)]
 pub enum CustomEvent {
     #[cfg(feature = "v2")]
     V2(crate::animation_v2::CustomEventV2),
@@ -62,7 +66,7 @@ impl CustomEvent {
             Self::V2(v2) => serde_json::to_string(v2),
             #[cfg(feature = "v3")]
             Self::V3(v3) => serde_json::to_string(v3),
-            _ => unreachable!(),
+            _ => Err(serde_json::Error::custom("variant is unhandled due to feature flags")),
         }
     }
     /// Returns the known event type, if the event is an unknown type, then
@@ -73,6 +77,7 @@ impl CustomEvent {
             Self::V2(v2) => v2.event_type(),
             #[cfg(feature = "v3")]
             Self::V3(v3) => v3.event_type(),
+            _ => None
         }
     }
 
@@ -122,6 +127,10 @@ impl From<crate::animation_v3::CustomEventV3> for CustomEvent {
 /// serializing this is NOT the same as serializing the value of one of the variants.
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
+#[cfg_attr(
+    not(all(feature = "v2", feature = "v3")),
+    non_exhaustive
+)]
 pub enum Animation {
     #[cfg(feature = "v2")]
     V2(Box<crate::animation_v2::AnimationV2>),
@@ -164,6 +173,7 @@ pub enum PropertyIter<'a> {
     V2(crate::animation_v2::V2PropertyIter<'a>),
     #[cfg(feature = "v3")]
     V3(crate::animation_v3::V3PropertyIter<'a>),
+    _Invalid,
 }
 
 impl<'a> Iterator for PropertyIter<'a> {
@@ -175,6 +185,7 @@ impl<'a> Iterator for PropertyIter<'a> {
             Self::V2(v2) => v2.next(),
             #[cfg(feature = "v3")]
             Self::V3(v3) => v3.next(),
+            Self::_Invalid => None,
         }
     }
 }
@@ -187,16 +198,18 @@ impl Animation {
             Self::V2(v2) => serde_json::to_string(v2),
             #[cfg(feature = "v3")]
             Self::V3(v3) => serde_json::to_string(v3),
-            _ => unreachable!(),
+            _ => Err(serde_json::Error::custom("variant is unhandled due to feature flags")),
         }
     }
 
     pub fn iter_properties(&self) -> PropertyIter<'_> {
+        #[allow(unreachable_patterns)]
         match self {
             #[cfg(feature = "v2")]
             Self::V2(v2) => PropertyIter::V2(v2.iter_properties()),
             #[cfg(feature = "v3")]
             Self::V3(v3) => PropertyIter::V3(v3.iter_properties()),
+            _ => PropertyIter::_Invalid,
         }
     }
 }
@@ -573,9 +586,9 @@ impl<'de> Deserialize<'de> for RawPointDefValue<'de> {
             fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
                 write!(f, "a number, string, or array")
             }
-            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
             fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
             fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
             fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> { Ok(Rv::String(v)) }
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
                 let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(4));

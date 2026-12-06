@@ -8,7 +8,7 @@ use crate::animation_v2::{AnimationV2, CustomEventV2};
 use crate::custom_data::*;
 
 
-#[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
+#[cfg(feature = "tracks")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PointDefV2 {
@@ -18,7 +18,7 @@ pub struct PointDefV2 {
     pub points: PointDefinitionKeyframes,
 }
 
-#[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
+#[cfg(feature = "tracks")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(default)]
@@ -37,12 +37,11 @@ pub struct BeatmapFileCustomDataV2 {
 }
 
 
-#[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
+#[cfg(feature = "tracks")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Default, Serialize, FastDeserialize)]
 #[serde(default)]
 pub struct CommonCustomDataV2 {
-    #[cfg(feature = "tracks")]
     #[serde(rename = "_track")]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(with = "vec_or_string")]
@@ -76,7 +75,6 @@ pub struct CommonCustomDataV2 {
     #[serde(rename = "_uninteractable")]
     #[serde(skip_serializing_if = "Not::not")]
     pub uninteractable: bool,
-    #[cfg(feature = "tracks")]
     #[serde(rename = "_animation")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animation: Option<Box<AnimationV2>>,
@@ -88,7 +86,7 @@ pub struct CommonCustomDataV2 {
 
 }
 
-#[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
+#[cfg(feature = "tracks")]
 impl CommonCustomDataV2 {
     fn is_empty(&self) -> bool {
         let mut some = false;
@@ -262,7 +260,7 @@ impl CustomArcDataV2 {
     }
 }
 
-#[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
+#[cfg(all(feature = "tracks"))]
 mod deref_impls {
     use super::*;
     impl Deref for CustomNoteDataV2 {

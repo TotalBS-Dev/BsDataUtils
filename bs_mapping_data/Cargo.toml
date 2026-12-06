@@ -8,18 +8,41 @@ readme = "README.md"
 license = "MIT"
 
 [features]
-default = ["heck", "beatcraft", "all-versions", "debug"]
+default = ["heck", "beatcraft", "all-files", "all-versions", "debug"]
+all-files = ["info", "beatmap", "lightshow"]
 all-versions = ["v2", "v3", "v4"]
+
+# Enables all Heck-related features.
 heck = ["noodle", "chroma", "settings_setter"]
+# Enables noodle data structures within custom-data.
 noodle = ["custom_data", "tracks"]
+# Enables chroma data structures within custom-data.
 chroma = ["custom_data", "tracks"]
-settings_setter = ["custom_data"]
+# Enables settings setter support in info files. (implies `info` feature)
+settings_setter = ["custom_data", "info"]
+
+# Enables tracks data structures within custom-data.
 tracks = ["custom_data"]
+# Enables beatcraft editor info structure and some helpers in easings.
 beatcraft = ["custom_data"]
+# Enables custom-data parsing
 custom_data = []
+
+# Enables beatmap-related data for the specified versions.
+beatmap = []
+# Enables info-related data for the specified versions.
+info = []
+# Enables lightshow data for the specified versions. (only V4 currently)
+lightshow = []
+
+# Enables V2 schema parsing.
 v2 = []
+# Enables V3 schema parsing.
 v3 = []
+# Enables V4 schema parsing.
 v4 = []
+
+# Enables the Debug trait on all types.
 debug = []
 
 [dependencies]

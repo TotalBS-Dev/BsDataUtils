@@ -1,3 +1,4 @@
+#![allow(dead_code, unused_imports)]
 use glam::Vec4;
 use num_traits::Num;
 use serde::de::Error as _;
@@ -19,31 +20,31 @@ pub mod easing;
 #[cfg(feature = "beatcraft")]
 pub mod beatcraft;
 
-#[cfg(feature = "v2")]
+#[cfg(all(feature = "v2", feature = "beatmap"))]
 pub mod v2;
-#[cfg(feature = "v3")]
+#[cfg(all(feature = "v3", feature = "beatmap"))]
 pub mod v3;
-#[cfg(feature = "v4")]
+#[cfg(all(feature = "v4", any(feature = "lightshow", feature = "beatmap")))]
 pub mod v4;
 
-#[cfg(any(feature = "v2", feature = "v3", feature = "v4"))]
+#[cfg(all(any(feature = "v2", feature = "v3", feature = "v4"), any(feature = "beatmap", feature = "lightshow")))]
 pub mod v2_v3_v4;
 
-#[cfg(any(feature = "v3", feature = "v4"))]
+#[cfg(all(any(feature = "v3", feature = "v4"), any(feature = "beatmap", feature = "lightshow")))]
 pub mod v3_v4;
 
-#[cfg(any(feature = "v2", feature = "v3"))]
+#[cfg(all(any(feature = "v2", feature = "v3"), feature = "info"))]
 pub mod info_v2;
-#[cfg(feature = "v4")]
+#[cfg(all(feature = "v4", feature = "info"))]
 pub mod info_v4;
 
-#[cfg(feature = "custom_data")]
+#[cfg(all(feature = "custom_data", any(feature = "info", feature = "beatmap")))]
 pub mod custom_data;
-#[cfg(all(any(feature = "v2", feature = "v3"), feature = "custom_data"))]
+#[cfg(all(any(feature = "v2", feature = "v3"), feature = "custom_data", feature = "info"))]
 pub mod custom_info_v2;
-#[cfg(all(feature = "v2", feature = "custom_data"))]
+#[cfg(all(feature = "v2", feature = "custom_data", feature = "beatmap"))]
 pub mod custom_v2;
-#[cfg(all(feature = "v3", feature = "custom_data"))]
+#[cfg(all(feature = "v3", feature = "custom_data", feature = "beatmap"))]
 pub mod custom_v3;
 
 #[cfg(all(any(feature = "v2", feature = "v3"), feature = "settings_setter"))]
@@ -469,6 +470,7 @@ impl From<Environment360> for AnyEnvironment {
     }
 }
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
@@ -478,13 +480,23 @@ pub enum Color {
     Red = 0,
     Blue = 1,
 }
+#[cfg(feature = "beatmap")]
 convert_int! { Color: 0 | 1 }
+#[cfg(feature = "beatmap")]
 impl Color {
     pub fn is_red(&self) -> bool {
         *self == Self::Red
     }
+
+    pub fn to_default_color(&self) -> Vec4 {
+        match self {
+            Color::Red => Vec4::new(0.749, 0.184, 0.184, 1.),
+            Color::Blue => Vec4::new(0.122, 0.388, 0.655, 1.),
+        }
+    }
 }
 
+#[cfg(feature = "info")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RGBAColor {
@@ -770,10 +782,15 @@ impl VersionClass {
     }
 }
 
+#[cfg(feature = "info")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
+#[cfg_attr(
+    not(all(feature = "v2", feature = "v4")),
+    non_exhaustive
+)]
 pub enum InfoFile {
     #[cfg(any(feature = "v2", feature = "v3"))]
     V2(info_v2::InfoV2),
@@ -781,23 +798,33 @@ pub enum InfoFile {
     V4(info_v4::InfoV4),
 }
 
+#[cfg(feature = "beatmap")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
+#[cfg_attr(
+    not(all(feature = "v2", feature = "v3", feature = "v4")),
+    non_exhaustive
+)]
 pub enum BeatmapFile {
     #[cfg(feature = "v2")]
     V2(v2::BeatmapFileV2),
     #[cfg(feature = "v3")]
     V3(v3::BeatmapFileV3),
     #[cfg(feature = "v4")]
-    V4(v4::BeatmapFileV4),
+    V4(v4::beatmap::BeatmapFileV4),
 }
 
+#[cfg(feature = "info")]
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
+#[cfg_attr(
+    not(all(feature = "v2", feature = "v4")),
+    non_exhaustive
+)]
 pub enum AudioDataFile {
     #[cfg(any(feature = "v2", feature = "v3"))]
     V2(info_v2::AudioDataFileV2),
@@ -815,7 +842,11 @@ pub enum DataError {
     FileNotFound(&'static str),
 }
 
+#[cfg(feature = "info")]
 impl InfoFile {
+    /// If you only compile with v2/v3 or v4 but not all,
+    /// then calling this may return 0 if it can be reached by data
+    /// outside your current crate.
     pub fn bpm(&self) -> f32 {
         #[allow(clippy::single_match, unreachable_patterns)]
         match self {
@@ -823,7 +854,7 @@ impl InfoFile {
             Self::V2(v2) => v2.bpm,
             #[cfg(feature = "v4")]
             Self::V4(v4) => v4.audio.bpm,
-            _ => unsafe { unreachable_unchecked() },
+            _ => 0.,
         }
     }
     pub fn load_from_folder(folder: &Path) -> Result<Self, DataError> {
@@ -840,15 +871,7 @@ impl InfoFile {
     }
 }
 
-impl Color {
-    pub fn to_default_color(&self) -> Vec4 {
-        match self {
-            Color::Red => Vec4::new(0.749, 0.184, 0.184, 1.),
-            Color::Blue => Vec4::new(0.122, 0.388, 0.655, 1.),
-        }
-    }
-}
-
+#[cfg(feature = "info")]
 impl AudioDataFile {
     pub fn bpm_regions(&self) -> Vec<BpmRegion> {
         #[allow(clippy::single_match, unreachable_patterns)]
@@ -857,13 +880,14 @@ impl AudioDataFile {
             AudioDataFile::V2(v2) => v2.bpm_regions.iter().map(Into::into).collect(),
             #[cfg(feature = "v4")]
             AudioDataFile::V4(v4) => v4.bpm_data.iter().map(Into::into).collect(),
-            _ => unsafe { unreachable_unchecked() },
+            _ => Vec::new(),
         }
     }
 }
 
 // extra helpers
 
+#[cfg(any(feature = "info", feature = "beatmap"))]
 #[derive(Deserialize)]
 struct VersionPeek {
     #[serde(rename = "_version")]
@@ -871,6 +895,7 @@ struct VersionPeek {
     version: Option<serde_json::Value>,
 }
 
+#[cfg(any(feature = "info", feature = "beatmap"))]
 #[derive(Clone, Copy, PartialEq)]
 enum Family {
     V2,
@@ -879,6 +904,7 @@ enum Family {
     Unknown,
 }
 
+#[cfg(any(feature = "info", feature = "beatmap"))]
 fn check_family(s: &str) -> Family {
     let Ok(p) = serde_json::from_str::<VersionPeek>(s) else {
         return Family::Unknown;
@@ -893,10 +919,12 @@ fn check_family(s: &str) -> Family {
     }
 }
 
+#[cfg(any(feature = "info", feature = "beatmap"))]
 fn parse<T: serde::de::DeserializeOwned, E: serde::de::Error>(s: &str) -> Result<T, E> {
     serde_json::from_str(s).map_err(E::custom)
 }
 
+#[cfg(feature = "beatmap")]
 impl<'de> Deserialize<'de> for BeatmapFile {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let raw = <&'de RawValue>::deserialize(d)?;
@@ -920,6 +948,7 @@ impl<'de> Deserialize<'de> for BeatmapFile {
     }
 }
 
+#[cfg(feature = "info")]
 impl<'de> Deserialize<'de> for InfoFile {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let raw = <&'de RawValue>::deserialize(d)?;
@@ -939,6 +968,7 @@ impl<'de> Deserialize<'de> for InfoFile {
     }
 }
 
+#[cfg(feature = "info")]
 impl<'de> Deserialize<'de> for AudioDataFile {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let raw = <&'de RawValue>::deserialize(d)?;

@@ -1,6 +1,9 @@
+
+#[cfg(all(feature = "tracks", feature = "v2"))]
 use crate::animation_v2::AnimationV2;
 use crate::tests::DataError;
 
+#[cfg(all(feature = "tracks", feature = "v2"))]
 #[test]
 fn test_v2_anim() -> Result<(), DataError> {
     let data = r#"{

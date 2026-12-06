@@ -4,12 +4,22 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(all(feature = "v2", feature = "info"))]
 use bs_mapping_data::info_v2::InfoV2;
+#[cfg(all(feature = "v4", feature = "info"))]
 use bs_mapping_data::info_v4::InfoV4;
+#[cfg(all(feature = "v2", feature = "beatmap"))]
 use bs_mapping_data::v2::BeatmapFileV2;
+#[cfg(all(feature = "v4", feature = "beatmap"))]
 use bs_mapping_data::v3::BeatmapFileV3;
-use bs_mapping_data::v4::{BeatmapFileV4, LightshowFileV4};
-use bs_mapping_data::{BeatmapFile, InfoFile};
+#[cfg(all(feature = "v4", feature = "beatmap"))]
+use bs_mapping_data::v4::beatmap::BeatmapFileV4;
+#[cfg(all(feature = "v4", feature = "lightshow"))]
+use bs_mapping_data::v4::lightshow::LightshowFileV4;
+#[cfg(feature = "beatmap")]
+use bs_mapping_data::BeatmapFile;
+#[cfg(feature = "info")]
+use bs_mapping_data::InfoFile;
 use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 use pprof::criterion::{Output, PProfProfiler};
 use pprof::flamegraph::color::{BackgroundColor, Color};
@@ -23,7 +33,7 @@ pub enum DataError {
     #[error(transparent)]
     JsonError(#[from] serde_json::Error),
 }
-
+#[cfg(all(feature = "info", feature = "v2", feature = "v3", feature = "v4"))]
 pub fn try_parse_info(map_folder: &Path) -> Result<Option<InfoFile>, DataError> {
     for file in std::fs::read_dir(map_folder)? {
         let file = file?;
@@ -50,6 +60,7 @@ pub fn try_parse_info(map_folder: &Path) -> Result<Option<InfoFile>, DataError> 
     Ok(None)
 }
 
+#[cfg(all(feature = "beatmap", feature = "v2", feature = "v3", feature = "v4"))]
 pub fn try_parse_beatmap(map_file: &Path) -> Result<BeatmapFile, DataError> {
     let data = std::fs::read_to_string(map_file)?;
     if let Ok(v2) = serde_json::from_str::<BeatmapFileV2>(&data) {
@@ -81,6 +92,7 @@ struct Setup {
     lightshows: Vec<PathBuf>,
 }
 
+#[cfg(all(feature = "beatmap", feature = "info", feature = "v2", feature = "v3", feature = "v4"))]
 fn collect_setup() -> Setup {
     let mut setup = Setup::default();
     let mut beatmap_paths = Vec::new();
@@ -184,26 +196,29 @@ fn bench_paths<R>(c: &mut Criterion, name: &str, paths: &[PathBuf], parse: impl 
 }
 
 fn benches(c: &mut Criterion) {
-    let setup = collect_setup();
+    #[cfg(all(feature = "beatmap", feature = "info", feature = "v2", feature = "v3", feature = "v4"))]
+    {
+        let setup = collect_setup();
 
-    bench_typed::<BeatmapFileV2>(c, "beatmap_v2_typed", &load(&setup.v2));
-    bench_typed::<BeatmapFileV3>(c, "beatmap_v3_typed", &load(&setup.v3));
-    bench_typed::<BeatmapFileV4>(c, "beatmap_v4_typed", &load(&setup.v4));
-    bench_typed::<LightshowFileV4>(c, "lightshow_v4_typed", &load(&setup.lightshows));
+        bench_typed::<BeatmapFileV2>(c, "beatmap_v2_typed", &load(&setup.v2));
+        bench_typed::<BeatmapFileV3>(c, "beatmap_v3_typed", &load(&setup.v3));
+        bench_typed::<BeatmapFileV4>(c, "beatmap_v4_typed", &load(&setup.v4));
+        bench_typed::<LightshowFileV4>(c, "lightshow_v4_typed", &load(&setup.lightshows));
 
-    for (name, paths) in [
-        ("beatmap_v2_via_try_parse", &setup.v2),
-        ("beatmap_v3_via_try_parse", &setup.v3),
-        ("beatmap_v4_via_try_parse", &setup.v4),
-    ] {
-        bench_paths(c, name, paths, |p| {
-            try_parse_beatmap(p).expect("beatmap parse failed")
+        for (name, paths) in [
+            ("beatmap_v2_via_try_parse", &setup.v2),
+            ("beatmap_v3_via_try_parse", &setup.v3),
+            ("beatmap_v4_via_try_parse", &setup.v4),
+        ] {
+            bench_paths(c, name, paths, |p| {
+                try_parse_beatmap(p).expect("beatmap parse failed")
+            });
+        }
+
+        bench_paths(c, "info_via_try_parse", &setup.map_folders, |p| {
+            try_parse_info(p).expect("info parse failed")
         });
     }
-
-    bench_paths(c, "info_via_try_parse", &setup.map_folders, |p| {
-        try_parse_info(p).expect("info parse failed")
-    });
 }
 
 
