@@ -18,14 +18,15 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"], optional =
 thiserror = "2.0"
 smallvec = "1.16"
 
-beatmap_core_proc = { path = "../beatmap_core_proc" }
-#beatmap_core_proc = { git = "https://github.com/TotalBS-Dev/BsDataUtils" }
+#beatmap_core_proc = { path = "../beatmap_core_proc" }
+beatmap_core_proc = { git = "https://github.com/TotalBS-Dev/BsDataUtils" }
 
-bs-mapping-data = { path = "../bs_mapping_data", features = ["all-versions", "heck"] }
-#bs-mapping-data = { git = "https://github.com/TotalBS-Dev/BsDataUtils", rev = "7d88a83" }
+#bs-mapping-data = { path = "../bs_mapping_data", features = ["all-versions", "heck"] }
+bs-mapping-data = { git = "https://github.com/TotalBS-Dev/BsDataUtils" }
 
-tracks_rs = { path = "../../tracks-rs", default-features = false, features = ["json", "debug"] }
+#tracks_rs = { path = "../../tracks-rs", default-features = false, features = ["json", "debug"] }
 #tracks_rs = { git = "https://github.com/bsq-ports/tracks-rs", default-features = false, features = ["json", "debug"] }
+tracks_rs = { git = "https://github.com/westbot657/tracks-rs", default-features = false, features = ["json", "debug"] }
 
 ahash = "0.8.13"
 
