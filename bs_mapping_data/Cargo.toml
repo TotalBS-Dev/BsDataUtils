@@ -22,7 +22,7 @@ chroma = ["custom_data", "tracks"]
 settings_setter = ["custom_data", "info"]
 
 # Enables tracks data structures within custom-data.
-tracks = ["custom_data"]
+tracks = []
 # Enables beatcraft editor info structure and some helpers in easings.
 beatcraft = ["custom_data"]
 # Enables custom-data parsing
