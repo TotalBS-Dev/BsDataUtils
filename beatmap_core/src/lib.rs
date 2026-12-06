@@ -6,7 +6,7 @@ pub mod lightshow;
 pub mod paths;
 
 use std::fmt::{Debug, Formatter};
-
+use std::ops::{Deref, DerefMut};
 use beatmap_core_proc::hex;
 use bs_mapping_data::BpmRegion;
 use beatmap::{Arc, BombNote, ChainNote, ColorNote, Obstacle};
@@ -20,6 +20,7 @@ pub use tracks_rs;
 use tracks_rs::base_value::BaseValue;
 pub use beatmap_core_proc as proc;
 use bs_mapping_data::animation::PlayerObjectTarget;
+use tracks_rs::animation::track::Track;
 use crate::beatmap::TrackList;
 use crate::paths::{Now, Path, Point, TimeSpan, Timed};
 
@@ -167,6 +168,55 @@ pub struct NoteJumpTimings {
     pub reaction_time: f32,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct FastTracksHolder {
+    names: ahash::HashMap<String, TrackKey>,
+    inner: TracksHolder,
+}
+
+impl FastTracksHolder {
+    #[inline]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn get_or_add_named(&mut self, name: &str) -> TrackKey {
+        match self.get_track_key(name) {
+            Some(k) => k,
+            None => {
+                let mut t = Track::default();
+                t.name = name.to_string();
+                self.add_track(t)
+            }
+        }
+    }
+    pub fn add_track(&mut self, track: Track) -> TrackKey {
+        match self.names.get(&track.name) {
+            Some(k) => *k,
+            None => {
+                let name = track.name.to_string();
+                let k = self.inner.add_track(track);
+                self.names.insert(name, k);
+                k
+            }
+        }
+    }
+    pub fn get_track_key(&self, name: &str) -> Option<TrackKey> {
+        self.names.get(name).copied()
+    }
+}
+
+impl Deref for FastTracksHolder {
+    type Target = TracksHolder;
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+impl DerefMut for FastTracksHolder {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
+}
+
 #[derive(Clone)]
 pub struct RuntimeData {
     pub njs: f32,
@@ -178,7 +228,7 @@ pub struct RuntimeData {
     pub sample_rate: u32,
     pub base_provider_context: BaseProviderContext,
     pub timeline_coroutine_manager: TimelineCoroutineManager,
-    pub tracks_holder: TracksHolder,
+    pub tracks_holder: FastTracksHolder,
     pub player_tracks: ahash::HashMap<PlayerObjectTarget, Path<Timed<PlayerTrackParentPoint>>>,
     pub track_parents: ahash::HashMap<TrackKey, Path<Timed<TrackParentPoint>>>
 }
@@ -223,7 +273,7 @@ impl RuntimeData {
             sample_rate,
             base_provider_context: BaseProviderContext::default(),
             timeline_coroutine_manager: TimelineCoroutineManager::new(),
-            tracks_holder: TracksHolder::new(),
+            tracks_holder: FastTracksHolder::new(),
             player_tracks: Default::default(),
             track_parents: Default::default(),
         }
