@@ -950,10 +950,10 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNote<ObjectSource> {
         self.spawn_orientation
     }
     fn do_gravity(&self) -> bool {
-        true
+        !self.custom_data.disable_note_gravity
     }
     fn do_look(&self) -> bool {
-        true
+        !self.custom_data.disable_note_look
     }
     fn do_spawn_rotation(&self) -> bool {
         true
@@ -1043,10 +1043,10 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNoteLink<ObjectSourc
         self.spawn_orientation
     }
     fn do_gravity(&self) -> bool {
-        true
+        !self.custom_data.disable_note_gravity
     }
     fn do_look(&self) -> bool {
-        true
+        !self.custom_data.disable_note_look
     }
     fn do_spawn_rotation(&self) -> bool {
         true
@@ -1055,6 +1055,12 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNoteLink<ObjectSourc
         let w = self.custom_data.world_rotation;
         Quat::from_xyzw(-w.x, w.y, w.z, -w.w) *
             Quat::from_rotation_y(self.lane_rotation_deg.to_radians())
+    }
+    fn custom_njs(&self) -> Option<f32> {
+        self.custom_data.custom_njs
+    }
+    fn custom_njs_offset(&self) -> Option<f32> {
+        self.custom_data.custom_njs_offset
     }
     fn animation(&self) -> Option<&PathPropertiesMap> {
         self.custom_data.animation.as_ref()
