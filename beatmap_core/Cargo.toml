@@ -21,7 +21,7 @@ smallvec = "1.16"
 #beatmap_core_proc = { path = "../beatmap_core_proc" }
 beatmap_core_proc = { git = "https://github.com/TotalBS-Dev/BsDataUtils" }
 
-#bs-mapping-data = { path = "../bs_mapping_data", features = ["all-versions", "heck"] }
+#bs-mapping-data = { path = "../bs_mapping_data" }
 bs-mapping-data = { git = "https://github.com/TotalBS-Dev/BsDataUtils" }
 
 #tracks_rs = { path = "../../tracks-rs", default-features = false, features = ["json", "debug"] }
