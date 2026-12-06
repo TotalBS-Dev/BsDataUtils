@@ -1,4 +1,5 @@
-use crate::beatmap::GameObject;
+use std::marker::PhantomData;
+use crate::beatmap::{GameObject, PrecomputedData};
 use crate::{NoteJumpTimings, RuntimeData, SongTimeDelta, SongTimeInstant};
 
 trait SpawnTimed<T> {
@@ -73,6 +74,23 @@ pub struct Timeline<T> {
     outliers: Vec<Entry<T>>,
 }
 
+pub struct PrecomputedGameObject<O: GameObject<S>, S> {
+    obj: O,
+    precomputed_data: PrecomputedData,
+    _s: PhantomData<fn() -> S>,
+}
+
+impl<G: GameObject<S>, S> PrecomputedGameObject<G, S> {
+    pub fn obj(&self) -> &G {
+        &self.obj
+    }
+    pub fn obj_mut(&mut self) -> &mut G {
+        &mut self.obj
+    }
+    pub fn data(&self) -> PrecomputedData {
+        self.precomputed_data
+    }
+}
 
 impl<T> Timeline<T> {
     fn from_timed_inner(objs: Vec<impl SpawnTimed<T>>) -> Self {
@@ -109,8 +127,7 @@ impl<T> Timeline<T> {
         Self::from_timed_inner(objs)
     }
 
-    /// Creates a timeline from a list of GameObjects,
-    /// pre-calculating the spawn and despawn times.
+    /// Creates a timeline from a list of GameObjects.
     pub fn from_game_objects<S>(objs: Vec<T>, rt: &RuntimeData) -> Self
     where
         T: GameObject<S>
@@ -167,6 +184,45 @@ impl<T> Timeline<T> {
 
         short.chain(long).map(|e| &mut e.obj)
 
+    }
+
+}
+
+impl<G, S> Timeline<PrecomputedGameObject<G, S>>
+where
+    G: GameObject<S>,
+{
+    /// Creates a timeline from a list of GameObjects,
+    /// pre-calculating the spawn and despawn times,
+    /// and caching them for use when iterating.
+    pub fn from_game_objects_precomputing(objs: Vec<G>, rt: &RuntimeData) -> Self {
+        let setup: Vec<_> = objs
+            .into_iter()
+            .map(|o| {
+                let timings = rt.timings(o.custom_njs(), o.custom_njs_offset());
+                let mut obj_time = SongTimeInstant::from_beat(o.beat());
+                let (spawn, despawn) = rt.spawn_times_seconds(
+                    &mut obj_time,
+                    SongTimeDelta::Beats(o.duration()),
+                    timings.reaction_time,
+                );
+                Entry {
+                    obj: PrecomputedGameObject {
+                        obj: o,
+                        precomputed_data: PrecomputedData {
+                            timings: Some(timings),
+                            spawns: Some((spawn, despawn)),
+                            object_time: Some(obj_time),
+                        },
+                        _s: Default::default(),
+                    },
+                    spawn,
+                    despawn,
+                    max_despawn: 0.0,
+                }
+            })
+            .collect();
+        Self::from_timed_inner(setup)
     }
 
 }
