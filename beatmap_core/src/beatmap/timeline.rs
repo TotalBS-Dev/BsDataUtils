@@ -1,6 +1,22 @@
 use crate::beatmap::GameObject;
 use crate::{NoteJumpTimings, RuntimeData, SongTimeDelta, SongTimeInstant};
 
+trait SpawnTimed<T> {
+    fn spawn(&self) -> f32;
+    fn despawn(&self) -> f32;
+    fn obj(self) -> T;
+}
+
+fn pick_threshold<T>(entries: &[impl SpawnTimed<T>]) -> f32 {
+    if entries.is_empty() {
+        return f32::INFINITY;
+    }
+    let mut lifetimes: Vec<f32> = entries.iter().map(|e| e.despawn() - e.spawn()).collect();
+    let idx = ((lifetimes.len() - 1) as f32 * 0.95) as usize;
+    let (_, p95, _) = lifetimes.select_nth_unstable_by(idx, |a, b| a.total_cmp(b));
+    *p95 * 1.25
+}
+
 #[derive(Copy, Clone, Debug)]
 struct Entry<T> {
     obj: T,
@@ -8,61 +24,70 @@ struct Entry<T> {
     despawn: f32,
     max_despawn: f32,
 }
+impl<T> SpawnTimed<T> for Entry<T> {
+    #[inline]
+    fn spawn(&self) -> f32 {
+        self.spawn
+    }
+    #[inline]
+    fn despawn(&self) -> f32 {
+        self.despawn
+    }
+    #[inline]
+    fn obj(self) -> T {
+        self.obj
+    }
+}
+
+pub struct TimedObject<T> {
+    pub obj: T,
+    pub spawn: f32,
+    pub despawn: f32,
+}
+impl<T> SpawnTimed<T> for TimedObject<T> {
+    #[inline]
+    fn spawn(&self) -> f32 {
+        self.spawn
+    }
+    #[inline]
+    fn despawn(&self) -> f32 {
+        self.despawn
+    }
+    #[inline]
+    fn obj(self) -> T {
+        self.obj
+    }
+}
 
 /// Time-sorted list of objects,
 /// stores the spawn and despawn times to know the iteration window
 /// which skips iterating most of the actual list, which is good
 /// when there are thousands of objects.
+///
 /// It also stores a list for long-living objects
-/// so that the main list can stay fast.
+/// so that the main list can stay fast, by default the 95th
+/// percentile is moved to the outliers list.
 #[derive(Clone, Debug)]
 pub struct Timeline<T> {
     objects: Vec<Entry<T>>,
     outliers: Vec<Entry<T>>,
 }
 
-fn pick_threshold<T>(entries: &[Entry<T>]) -> f32 {
-    if entries.is_empty() {
-        return f32::INFINITY;
-    }
-    let mut lifetimes: Vec<f32> = entries.iter().map(|e| e.despawn - e.spawn).collect();
-    let idx = ((lifetimes.len() - 1) as f32 * 0.95) as usize;
-    let (_, p95, _) = lifetimes.select_nth_unstable_by(idx, |a, b| a.total_cmp(b));
-    *p95 * 2.0
-}
 
 impl<T> Timeline<T> {
-    /// Creates a timeline from a list of GameObjects,
-    pub fn from_game_objects<S>(objs: Vec<T>, rt: &RuntimeData) -> Self
-    where
-        T: GameObject<S>
-    {
+    fn from_timed_inner(objs: Vec<impl SpawnTimed<T>>) -> Self {
         let mut outliers = Vec::new();
-        let setup: Vec<_> = objs
-            .into_iter()
-            .map(|o| {
-                let NoteJumpTimings {
-                    reaction_time,
-                    ..
-                } = rt.timings(o.custom_njs(), o.custom_njs_offset());
-
-                let (spawn, despawn) = rt.spawn_times_seconds(
-                    SongTimeInstant::from_beat(o.beat()),
-                    SongTimeDelta::Beats(o.duration()),
-                    reaction_time,
-                );
-                Entry { obj: o, spawn, despawn, max_despawn: 0. }
-            })
-            .collect();
-        let threshold = pick_threshold(&setup);
-        let mut setup: Vec<_> = setup
+        let threshold = pick_threshold(&objs);
+        let mut setup: Vec<_> = objs
             .into_iter()
             .filter_map(|e| {
-                if e.despawn - e.spawn > threshold {
-                    outliers.push(e);
+                let spawn = e.spawn();
+                let despawn = e.despawn();
+                if despawn - spawn > threshold {
+                    outliers.push(Entry { obj: e.obj(), spawn, despawn, max_despawn: 0. });
                     return None
                 }
-                Some(e)
+                Some(Entry { obj: e.obj(), spawn, despawn, max_despawn: 0. })
             })
             .collect();
 
@@ -79,6 +104,34 @@ impl<T> Timeline<T> {
             objects: setup,
             outliers,
         }
+    }
+    pub fn from_timed(objs: Vec<TimedObject<T>>) -> Self {
+        Self::from_timed_inner(objs)
+    }
+
+    /// Creates a timeline from a list of GameObjects,
+    /// pre-calculating the spawn and despawn times.
+    pub fn from_game_objects<S>(objs: Vec<T>, rt: &RuntimeData) -> Self
+    where
+        T: GameObject<S>
+    {
+        let setup: Vec<_> = objs
+            .into_iter()
+            .map(|o| {
+                let NoteJumpTimings {
+                    reaction_time,
+                    ..
+                } = rt.timings(o.custom_njs(), o.custom_njs_offset());
+
+                let (spawn, despawn) = rt.spawn_times_seconds(
+                    SongTimeInstant::from_beat(o.beat()),
+                    SongTimeDelta::Beats(o.duration()),
+                    reaction_time,
+                );
+                Entry { obj: o, spawn, despawn, max_despawn: 0. }
+            })
+            .collect();
+        Self::from_timed_inner(setup)
     }
 
     /// Iterates short-lived elements and then any outlier elements.
