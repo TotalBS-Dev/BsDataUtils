@@ -357,7 +357,7 @@ pub enum PointDefinition {
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(untagged)]
-pub enum ConcretePointDefinitionRef<'p> {
+pub enum PointDefinitionKeyframesRef<'p> {
     SinglePoint(&'p PlainPointDef),
     Points(&'p SmallVec<[PointDef; 2]>),
 }
@@ -366,34 +366,34 @@ pub enum ConcretePointDefinitionRef<'p> {
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
-pub enum ConcretePointDefinition {
+pub enum PointDefinitionKeyframes {
     SinglePoint(PlainPointDef),
     Points(SmallVec<[PointDef; 2]>),
 }
 
 impl PointDefinition {
-    pub fn as_concrete_ref(&self) -> Option<ConcretePointDefinitionRef<'_>> {
+    pub fn as_concrete_ref(&self) -> Option<PointDefinitionKeyframesRef<'_>> {
         match self {
             Self::Reference(_) => None,
-            Self::SinglePoint(p) => Some(ConcretePointDefinitionRef::SinglePoint(p)),
-            Self::Points(p) => Some(ConcretePointDefinitionRef::Points(p)),
+            Self::SinglePoint(p) => Some(PointDefinitionKeyframesRef::SinglePoint(p)),
+            Self::Points(p) => Some(PointDefinitionKeyframesRef::Points(p)),
         }
     }
 
-    pub fn into_concrete(self) -> Option<ConcretePointDefinition> {
+    pub fn into_concrete(self) -> Option<PointDefinitionKeyframes> {
         match self {
             Self::Reference(_) => None,
-            Self::SinglePoint(p) => Some(ConcretePointDefinition::SinglePoint(p)),
-            Self::Points(p) => Some(ConcretePointDefinition::Points(p)),
+            Self::SinglePoint(p) => Some(PointDefinitionKeyframes::SinglePoint(p)),
+            Self::Points(p) => Some(PointDefinitionKeyframes::Points(p)),
         }
     }
 }
 
-impl ConcretePointDefinition {
-    pub fn as_concrete_ref(&self) -> ConcretePointDefinitionRef<'_> {
+impl PointDefinitionKeyframes {
+    pub fn as_concrete_ref(&self) -> PointDefinitionKeyframesRef<'_> {
         match self {
-            Self::SinglePoint(p) => ConcretePointDefinitionRef::SinglePoint(p),
-            Self::Points(p) => ConcretePointDefinitionRef::Points(p),
+            Self::SinglePoint(p) => PointDefinitionKeyframesRef::SinglePoint(p),
+            Self::Points(p) => PointDefinitionKeyframesRef::Points(p),
         }
     }
 }
@@ -734,18 +734,18 @@ impl<'de> Deserialize<'de> for PointDefinition {
     }
 }
 
-impl<'de> Deserialize<'de> for ConcretePointDefinition {
+impl<'de> Deserialize<'de> for PointDefinitionKeyframes {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         struct V;
         impl<'de> Visitor<'de> for V {
-            type Value = ConcretePointDefinition;
+            type Value = PointDefinitionKeyframes;
             fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
                 write!(f, "a point or list of points")
             }
-            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<ConcretePointDefinition, A::Error> {
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<PointDefinitionKeyframes, A::Error> {
                 Ok(match parse_points(seq)? {
-                    Ok(single) => ConcretePointDefinition::SinglePoint(single),
-                    Err(pts) => ConcretePointDefinition::Points(pts),
+                    Ok(single) => PointDefinitionKeyframes::SinglePoint(single),
+                    Err(pts) => PointDefinitionKeyframes::Points(pts),
                 })
             }
         }
