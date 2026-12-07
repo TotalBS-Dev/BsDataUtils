@@ -66,7 +66,7 @@ impl<T> SpawnTimed<T> for TimedObject<T> {
     }
 }
 
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Hash)]
 pub enum ObjectId {
     Normal(u32),
     Outlier(u32),
