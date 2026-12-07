@@ -645,11 +645,11 @@ pub struct BpmRegion {
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct SampleBasedBpmRegions(Vec<SampleBasedBpmRegion>);
 
 #[cfg_attr(feature = "debug", derive(Debug))]
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct BpmRegions(Vec<BpmRegion>);
 
 
@@ -923,6 +923,11 @@ impl SampleBasedBpmRegion {
 }
 
 impl SampleBasedBpmRegions {
+    pub fn from_regions(mut regions: Vec<SampleBasedBpmRegion>) -> Self {
+        regions.sort_by(|a, b| a.start_sample.cmp(&b.start_sample));
+        Self(regions)
+    }
+
     /// returns None if the beat is out of bounds of the known regions.
     pub fn beat_to_sample(&self, beat: f64) -> Option<usize> {
         if beat < 0. { return None }
@@ -993,6 +998,11 @@ impl BpmRegion {
 }
 
 impl BpmRegions {
+    pub fn from_regions(mut regions: Vec<BpmRegion>) -> Self {
+        regions.sort_by(|a, b| a.start_second.total_cmp(&b.start_second));
+        Self(regions)
+    }
+
     /// returns None if beat is out of bounds of the known regions.
     pub fn beat_to_second(&self, beat: f64) -> Option<f64> {
         if beat < 0. { return None }
