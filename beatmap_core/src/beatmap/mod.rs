@@ -256,7 +256,7 @@ pub struct BeatmapController<S: 'static, O: ObjWrapper = Plain> {
     pub arcs: Timeline<O::Obj<Arc<S>, S>>,
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub enum ObjectProperties {
     ColorNote {
         /// 0 = visible, 1 = invisible
