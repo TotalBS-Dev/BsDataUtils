@@ -1,5 +1,7 @@
+use std::collections::Bound;
 use std::marker::PhantomData;
-use crate::beatmap::{GameObject, PrecomputedData};
+use std::ops::RangeBounds;
+use crate::beatmap::{GameObject, PrecomputedData, PRE_ROLL_SECONDS, POST_ROLL_SECONDS};
 use crate::{NoteJumpTimings, RuntimeData, SongTimeDelta, SongTimeInstant};
 
 trait SpawnTimed<T> {
@@ -21,7 +23,9 @@ fn pick_threshold<T>(entries: &[impl SpawnTimed<T>]) -> f32 {
 #[derive(Copy, Clone, Debug)]
 struct Entry<T> {
     obj: T,
+    /// spawn time in seconds.
     spawn: f32,
+    /// despawn time in seconds.
     despawn: f32,
     max_despawn: f32,
 }
@@ -42,7 +46,9 @@ impl<T> SpawnTimed<T> for Entry<T> {
 
 pub struct TimedObject<T> {
     pub obj: T,
+    /// spawn time in seconds.
     pub spawn: f32,
+    /// despawn time in seconds.
     pub despawn: f32,
 }
 impl<T> SpawnTimed<T> for TimedObject<T> {
@@ -89,6 +95,10 @@ impl<G: GameObject<S>, S> PrecomputedGameObject<G, S> {
     }
     pub fn data(&self) -> PrecomputedData {
         self.precomputed_data
+    }
+    pub fn data_mut(&mut self) -> &mut PrecomputedData { &mut self.precomputed_data }
+    pub fn obj_data_mut(&mut self) -> (&mut G, Option<&mut PrecomputedData>) {
+        (&mut self.obj, Some(&mut self.precomputed_data))
     }
 }
 
@@ -145,44 +155,93 @@ impl<T> Timeline<T> {
                     SongTimeDelta::Beats(o.duration()),
                     reaction_time,
                 );
-                Entry { obj: o, spawn, despawn, max_despawn: 0. }
+                let wd = (o.window_duration() - o.duration()).max(0.);
+                Entry {
+                    obj: o,
+                    spawn: spawn - PRE_ROLL_SECONDS,
+                    despawn: SongTimeInstant::from_second(despawn + POST_ROLL_SECONDS)
+                        .offset(SongTimeDelta::Beats(wd), rt)
+                        .get_second(rt),
+                    max_despawn: 0.
+                }
             })
             .collect();
         Self::from_timed_inner(setup)
     }
 
     /// Iterates short-lived elements and then any outlier elements.
-    pub fn window(&self, t: f32) -> impl Iterator<Item = &T> + '_ {
-        let end = self.objects.partition_point(|e| e.spawn <= t);
-        let start = self.objects[..end].partition_point(|e| e.max_despawn <= t);
-        let long_end = self.outliers.partition_point(|e| e.spawn <= t);
+    ///
+    /// the object's index is also provided, but may not represent the exact
+    /// ordering of elements due to outliers.
+    ///
+    /// the range ignores whether endpoints are inclusive/exclusive
+    /// since that only has a minor difference.
+    pub fn window(&self, range: impl RangeBounds<f32>) -> impl Iterator<Item = (usize, &T)> + '_ {
+        let start_bound = match range.start_bound() {
+            Bound::Included(i) => *i,
+            Bound::Excluded(e) => *e,
+            Bound::Unbounded => 0.
+        };
+        let end_bound = match range.end_bound() {
+            Bound::Included(i) => *i,
+            Bound::Excluded(e) => *e,
+            Bound::Unbounded => f32::INFINITY
+        };
+
+        let end = self.objects.partition_point(|e| e.spawn <= end_bound);
+        let start = self.objects[..end].partition_point(|e| e.max_despawn <= start_bound);
+        let long_end = self.outliers.partition_point(|e| e.spawn <= end_bound);
+        let l = self.objects.len();
 
         let short = self.objects[start..end]
             .iter()
-            .filter(move |e| e.despawn > t);
+            .enumerate()
+            .filter(move |(_, e)| e.despawn > start_bound)
+            .map(move |(i, e)| (i + start, e));
         let long = self.outliers[..long_end]
             .iter()
-            .filter(move |e| e.spawn <= t && e.despawn > t);
+            .enumerate()
+            .filter(move |(_, e)| e.spawn <= end_bound && e.despawn > start_bound)
+            .map(move |(i, e)| (i + l, e));
 
-        short.chain(long).map(|e| &e.obj)
+        short.chain(long).map(|(i, e)| (i, &e.obj))
     }
 
     /// Iterates short-lived elements and then any outlier elements.
     /// provides mutable access in case elements need to be mutated
     /// i.e. for caching values.
-    pub fn window_mut(&mut self, t: f32) ->impl Iterator<Item = &mut T> + '_ {
-        let end = self.objects.partition_point(|e| e.spawn <= t);
-        let start = self.objects[..end].partition_point(|e| e.max_despawn <= t);
-        let long_end = self.outliers.partition_point(|e| e.spawn <= t);
+    ///
+    /// the object's index is also provided, but may not represent the exact
+    /// ordering of elements due to outliers.
+    pub fn window_mut(&mut self, range: impl RangeBounds<f32>) ->impl Iterator<Item = (usize, &mut T)> + '_ {
+        let start_bound = match range.start_bound() {
+            Bound::Included(i) => *i,
+            Bound::Excluded(e) => *e,
+            Bound::Unbounded => 0.
+        };
+        let end_bound = match range.end_bound() {
+            Bound::Included(i) => *i,
+            Bound::Excluded(e) => *e,
+            Bound::Unbounded => f32::INFINITY
+        };
+
+        let end = self.objects.partition_point(|e| e.spawn <= end_bound);
+        let start = self.objects[..end].partition_point(|e| e.max_despawn <= start_bound);
+        let long_end = self.outliers.partition_point(|e| e.spawn <= end_bound);
+        let l = self.objects.len();
 
         let short = self.objects[start..end]
             .iter_mut()
-            .filter(move |e| e.despawn > t);
+            .enumerate()
+            .map(move |(i, e)| (i + start, e))
+            .filter(move |(_, e)| e.despawn > start_bound);
         let long = self.outliers[..long_end]
             .iter_mut()
-            .filter(move |e| e.spawn <= t && e.despawn > t);
+            .enumerate()
+            .map(move |(i, e)| (i + l, e))
+            .filter(move |(_, e)| e.spawn <= end_bound && e.despawn > start_bound);
 
-        short.chain(long).map(|e| &mut e.obj)
+        short.chain(long).map(|(i, e)| (i, &mut e.obj))
 
     }
 
@@ -206,18 +265,22 @@ where
                     SongTimeDelta::Beats(o.duration()),
                     timings.reaction_time,
                 );
+                let s_ext = SongTimeInstant::from_second(spawn - PRE_ROLL_SECONDS);
+                let d_ext = SongTimeInstant::from_second(despawn + POST_ROLL_SECONDS);
+                let wd = (o.window_duration() - o.duration()).max(0.);
                 Entry {
                     obj: PrecomputedGameObject {
                         obj: o,
                         precomputed_data: PrecomputedData {
                             timings: Some(timings),
-                            spawns: Some((spawn, despawn)),
+                            spawns: Some((SongTimeInstant::from_second(spawn), SongTimeInstant::from_second(despawn))),
                             object_time: Some(obj_time),
+                            extents: Some((s_ext, d_ext))
                         },
                         _s: Default::default(),
                     },
-                    spawn,
-                    despawn,
+                    spawn: spawn - PRE_ROLL_SECONDS,
+                    despawn: d_ext.offset(SongTimeDelta::Beats(wd), rt).get_second(rt),
                     max_despawn: 0.0,
                 }
             })

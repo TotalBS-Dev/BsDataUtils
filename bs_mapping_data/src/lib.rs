@@ -1,5 +1,5 @@
 #![allow(dead_code, unused_imports)]
-use glam::Vec4;
+use glam::{FloatExt, Vec4};
 use num_traits::Num;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -7,6 +7,7 @@ use serde::de::{value::StrDeserializer, IntoDeserializer};
 use std::fmt::{Debug, Display};
 use std::hint::unreachable_unchecked;
 use std::{fs, io};
+use std::borrow::Cow;
 use std::path::Path;
 use crate::easing::Easing;
 use serde::de::IgnoredAny;
@@ -634,12 +635,23 @@ pub struct SampleBasedBpmRegion {
     pub end_beat: f64,
 }
 
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Copy, Clone)]
 pub struct BpmRegion {
     pub start_second: f64,
     pub end_second: f64,
     pub start_beat: f64,
     pub end_beat: f64,
 }
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone)]
+pub struct SampleBasedBpmRegions(Vec<SampleBasedBpmRegion>);
+
+#[cfg_attr(feature = "debug", derive(Debug))]
+#[derive(Clone)]
+pub struct BpmRegions(Vec<BpmRegion>);
+
 
 // Implementations
 
@@ -889,6 +901,129 @@ impl AudioDataFile {
             AudioDataFile::V4(v4) => v4.bpm_data.iter().map(Into::into).collect(),
             _ => Vec::new(),
         }
+    }
+}
+
+impl SampleBasedBpmRegion {
+    pub fn as_bpm_region(&self, frequency: usize) -> BpmRegion {
+        BpmRegion {
+            start_second: self.start_sample as f64 / frequency as f64,
+            end_second: self.end_sample as f64 / frequency as f64,
+            start_beat: self.start_beat,
+            end_beat: self.end_beat,
+        }
+    }
+}
+
+impl SampleBasedBpmRegions {
+    /// returns None if the beat is out of bounds of the known regions.
+    pub fn beat_to_sample(&self, beat: f64) -> Option<usize> {
+        if beat < 0. { return None }
+        let index = self.0.partition_point(|r| beat < r.start_beat);
+        let region = self.0.get(index)?;
+        let delta = f64::inverse_lerp(region.start_beat, region.end_beat, beat);
+        Some(region.start_sample + ((region.end_sample - region.start_sample) as f64 * delta) as usize)
+    }
+
+    /// returns None if the sample is out of bounds of the known regions.
+    pub fn sample_to_beat(&self, sample: usize) -> Option<f64> {
+        let index = self.0.partition_point(|r| sample < r.start_sample);
+        let region = self.0.get(index)?;
+        let delta = (sample - region.start_sample) as f64 / (region.end_sample - region.start_sample) as f64;
+        Some(f64::lerp(region.start_beat, region.end_beat, delta))
+    }
+
+    /// returns None if beat is out of bounds of the known regions.
+    pub fn beat_to_second(&self, beat: f64, frequency: usize) -> Option<f64> {
+        if beat < 0. { return None }
+        let index = self.0.partition_point(|r| beat < r.start_beat);
+        let region = self.0.get(index)?.as_bpm_region(frequency);
+        let delta = f64::inverse_lerp(region.start_beat, region.end_beat, beat);
+        Some(f64::lerp(region.start_second, region.end_second, delta))
+    }
+
+    /// returns None if second is out of bounds of the known regions.
+    pub fn second_to_beat(&self, second: f64, frequency: usize) -> Option<f64> {
+        if second < 0. { return None }
+        let index = self.0.partition_point(|r| (r.start_sample as f64 / frequency as f64) < second);
+        let region = self.0.get(index)?.as_bpm_region(frequency);
+        let delta = f64::inverse_lerp(region.start_second, region.end_second, second);
+        Some(f64::lerp(region.start_beat, region.end_beat, delta))
+    }
+
+    pub fn as_bpm_regions(&self, frequency: usize) -> BpmRegions {
+        BpmRegions(
+            self.0
+                .iter()
+                .map(|r| r.as_bpm_region(frequency))
+                .collect()
+        )
+    }
+}
+
+impl BpmRegions {
+    /// returns None if beat is out of bounds of the known regions.
+    pub fn beat_to_second(&self, beat: f64) -> Option<f64> {
+        if beat < 0. { return None }
+        let index = self.0.partition_point(|r| r.start_beat < beat);
+        let region = self.0.get(index)?;
+        let delta = f64::inverse_lerp(region.start_beat, region.end_beat, beat);
+        Some(f64::lerp(region.start_second, region.end_second, delta))
+    }
+
+    /// returns None if second is out of bounds of the known regions.
+    pub fn second_to_beat(&self, second: f64) -> Option<f64> {
+        if second < 0. { return None }
+        let index = self.0.partition_point(|r| r.start_second < second);
+        let region = self.0.get(index)?;
+        let delta = f64::inverse_lerp(region.start_second, region.end_second, second);
+        Some(f64::lerp(region.start_beat, region.end_beat, delta))
+    }
+}
+
+trait AsBpmRegion {
+    fn into_bpm_region(self, frequency: usize) -> BpmRegion;
+    fn as_bpm_region(&self, frequency: usize) -> Cow<'_, BpmRegion>;
+}
+
+impl AsBpmRegion for BpmRegion {
+    fn into_bpm_region(self, _frequency: usize) -> BpmRegion {
+        self
+    }
+    fn as_bpm_region(&self, _frequency: usize) -> Cow<'_, BpmRegion> {
+        Cow::Borrowed(self)
+    }
+}
+
+impl AsBpmRegion for SampleBasedBpmRegion {
+    fn into_bpm_region(self, frequency: usize) -> BpmRegion {
+        self.as_bpm_region(frequency)
+    }
+    fn as_bpm_region(&self, frequency: usize) -> Cow<'_, BpmRegion> {
+        Cow::Owned(self.as_bpm_region(frequency))
+    }
+}
+
+trait AsBpmRegions {
+    fn into_bpm_regions(self, frequency: usize) -> BpmRegions;
+    fn as_bpm_regions(&self, frequency: usize) -> Cow<'_, BpmRegions>;
+}
+
+impl AsBpmRegions for BpmRegions {
+    fn into_bpm_regions(self, _frequency: usize) -> BpmRegions {
+        self
+    }
+    fn as_bpm_regions(&self, _frequency: usize) -> Cow<'_, BpmRegions> {
+        Cow::Borrowed(self)
+    }
+}
+
+impl AsBpmRegions for SampleBasedBpmRegions {
+    fn into_bpm_regions(self, frequency: usize) -> BpmRegions {
+        self.as_bpm_regions(frequency)
+    }
+    fn as_bpm_regions(&self, frequency: usize) -> Cow<'_, BpmRegions> {
+        Cow::Owned(self.as_bpm_regions(frequency))
     }
 }
 

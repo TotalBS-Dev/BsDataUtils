@@ -16,7 +16,7 @@ use crate::v2::BeatmapFileV2;
 #[cfg(all(feature = "v3", feature = "beatmap"))]
 use crate::v3::BeatmapFileV3;
 #[cfg(all(feature = "v4", feature = "beatmap", feature = "lightshow"))]
-use crate::v4::{BeatmapFileV4, LightshowFileV4};
+use crate::v4::{beatmap::BeatmapFileV4, lightshow::LightshowFileV4};
 
 #[cfg(feature = "v2")]
 pub mod v2;

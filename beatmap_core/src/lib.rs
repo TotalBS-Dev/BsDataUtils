@@ -8,8 +8,7 @@ pub mod paths;
 use std::fmt::{Debug, Formatter};
 use std::ops::{Deref, DerefMut};
 use beatmap_core_proc::hex;
-use bs_mapping_data::BpmRegion;
-use beatmap::{Arc, BombNote, ChainNote, ColorNote, Obstacle};
+use bs_mapping_data::{BpmRegion, SampleBasedBpmRegion};
 use glam::{Vec3, Vec4, FloatExt, UVec4, Mat4};
 use tracks_rs::prelude::*;
 
@@ -20,18 +19,11 @@ pub use tracks_rs;
 use tracks_rs::base_value::BaseValue;
 pub use beatmap_core_proc as proc;
 use bs_mapping_data::animation::PlayerObjectTarget;
+use smallvec::smallvec;
 use tracks_rs::animation::track::Track;
 use crate::beatmap::TrackList;
 use crate::paths::{Now, Path, Point, TimeSpan, Timed};
 
-pub struct BeatmapController<ObjectSource> {
-    pub runtime_data: RuntimeData,
-    pub color_notes: Vec<ColorNote<ObjectSource>>,
-    pub bomb_notes: Vec<BombNote<ObjectSource>>,
-    pub obstacles: Vec<Obstacle<ObjectSource>>,
-    pub chain_notes: Vec<ChainNote<ObjectSource>>,
-    pub arcs: Vec<Arc<ObjectSource>>,
-}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TrackParentPoint {
@@ -223,7 +215,7 @@ pub struct RuntimeData {
     pub bpm: f32,
     pub spawn_offset: f32,
     pub color_scheme: ColorScheme,
-    pub bpm_regions: Vec<BpmRegion>,
+    pub bpm_regions: Vec<SampleBasedBpmRegion>,
     pub sample_count: usize,
     pub sample_rate: u32,
     pub base_provider_context: BaseProviderContext,
@@ -259,7 +251,7 @@ impl RuntimeData {
         njs: f32,
         bpm: f32,
         spawn_offset: f32,
-        bpm_regions: Vec<BpmRegion>,
+        bpm_regions: Vec<SampleBasedBpmRegion>,
         sample_count: usize,
         sample_rate: u32,
     ) -> Self {
@@ -331,7 +323,7 @@ impl RuntimeData {
 
     pub fn seconds_to_beat(&self, seconds: f32) -> f32 {
         let sample = seconds as f64 * self.sample_rate as f64;
-        for BpmRegion {
+        for SampleBasedBpmRegion {
             start_sample,
             end_sample,
             start_beat,
@@ -352,7 +344,7 @@ impl RuntimeData {
     }
 
     fn beat_to_sample(&self, beat: f64) -> usize {
-        for BpmRegion {
+        for SampleBasedBpmRegion {
             start_sample,
             end_sample,
             start_beat,
@@ -375,7 +367,7 @@ impl RuntimeData {
             TimeUnit::Beat(b) => self.beat_to_sample(b as f64),
         };
 
-        for BpmRegion {
+        for SampleBasedBpmRegion {
             start_sample,
             end_sample,
             start_beat,
@@ -451,7 +443,7 @@ impl RuntimeData {
         let parent_id = parent_path.animate(now, self)?;
         let mut m = self.get_parent_track_matrix(now, lifetime, parent_id).unwrap_or_default();
         let parent_track = self.tracks_holder.get_track(parent_id)?;
-        let track = TrackList::from_tracks(vec![parent_track]);
+        let track = TrackList::from_tracks(smallvec![parent_track]);
 
         if let Some(pos) = track.get_position(lifetime, &self.base_provider_context) {
             m *= Mat4::from_translation(pos);

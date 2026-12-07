@@ -15,6 +15,8 @@ use tracks_rs::animation::tracks_holder::{TrackKey, TracksHolder};
 use tracks_rs::base_value::BaseValue;
 use tracks_rs::prelude::BaseProviderContext;
 use bs_mapping_data::custom_data::{OptVec2, OptVec3};
+use smallvec::SmallVec;
+use crate::beatmap::timeline::{PrecomputedGameObject, Timeline};
 use crate::paths::Now;
 
 pub trait CutDirectionExt {
@@ -61,7 +63,7 @@ pub const CHAIN_LINK_HITBOX: HitBox = HitBox::new(
 );
 
 pub struct TrackList<'t> {
-    tracks: Vec<&'t Track>,
+    tracks: SmallVec<[&'t Track; 3]>,
     animation: Option<&'t PathPropertiesMap>,
 }
 
@@ -127,7 +129,7 @@ macro_rules! read_track {
 }
 
 impl<'t> TrackList<'t> {
-    pub fn from_tracks(tracks: Vec<&'t Track>) -> Self {
+    pub fn from_tracks(tracks: SmallVec<[&'t Track; 3]>) -> Self {
         Self {
             tracks,
             animation: None,
@@ -141,6 +143,11 @@ impl<'t> TrackList<'t> {
                 .collect(),
             animation,
         }
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.animation.is_none()
     }
 
     pub fn get_time(&self) -> Option<f32> {
@@ -189,8 +196,9 @@ impl<'t> TrackList<'t> {
 #[derive(Copy, Clone, Debug, Default)]
 pub struct PrecomputedData {
     timings: Option<NoteJumpTimings>,
-    spawns: Option<(f32, f32)>,
+    spawns: Option<(SongTimeInstant, SongTimeInstant)>,
     object_time: Option<SongTimeInstant>,
+    extents: Option<(SongTimeInstant, SongTimeInstant)>,
 }
 
 fn spawn_parabola(
@@ -211,7 +219,263 @@ fn look_rotation(forward: Vec3, up: Vec3) -> Quat {
     Quat::from_mat3(&glam::Mat3::from_cols(right, up, forward))
 }
 
+pub trait ObjWrapper {
+    type Obj<G: GameObject<S>, S>;
+    fn obj<G: GameObject<S>, S>(o: &mut Self::Obj<G, S>) -> (&mut G, Option<&mut PrecomputedData>);
+}
+
+pub struct Plain;
+impl ObjWrapper for Plain {
+    type Obj<G: GameObject<S>, S> = G;
+    fn obj<G: GameObject<S>, S>(o: &mut Self::Obj<G, S>) -> (&mut G, Option<&mut PrecomputedData>) {
+        (o, None)
+    }
+}
+
+pub struct Precomputed;
+impl ObjWrapper for Precomputed {
+    type Obj<G: GameObject<S>, S> = PrecomputedGameObject<G, S>;
+    fn obj<G: GameObject<S>, S>(o: &mut Self::Obj<G, S>) -> (&mut G, Option<&mut PrecomputedData>) {
+        o.obj_data_mut()
+    }
+}
+
+pub struct BeatmapController<S: 'static, O: ObjWrapper = Plain> {
+    pub runtime_data: RuntimeData,
+    pub color_notes: Timeline<O::Obj<ColorNote<S>, S>>,
+    pub bomb_notes: Timeline<O::Obj<BombNote<S>, S>>,
+    pub obstacles: Timeline<O::Obj<Obstacle<S>, S>>,
+    pub chain_notes: Timeline<O::Obj<ChainNote<S>, S>>,
+    pub arcs: Timeline<O::Obj<Arc<S>, S>>,
+}
+
+pub enum ObjectProperties {
+    ColorNote {
+        /// 0 = visible, 1 = invisible
+        dissolve: f32,
+        /// 0 = visible, 1 = invisible
+        arrow_dissolve: f32,
+    },
+    Bomb {
+        /// 0 = visible, 1 = invisible
+        dissolve: f32,
+    },
+    Obstacle {
+        /// 0 = visible, 1 = invisible
+        dissolve: f32,
+        size: Vec3,
+    },
+    ChainNoteHead {
+        /// 0 = visible, 1 = invisible
+        dissolve: f32,
+        /// 0 = visible, 1 = invisible
+        arrow_dissolve: f32,
+        /// the number of links that are attached to this object.
+        /// All the links are iterated immediately after this object
+        /// when iterating via `BeatmapController::iter_window`
+        link_count: u8,
+    },
+    ChainNoteLink {
+        /// 0 = visible, 1 = invisible
+        dissolve: f32,
+        /// 0 = visible, 1 = invisible
+        arrow_dissolve: f32,
+    },
+    Arc {
+    }
+}
+
+pub struct ObjectDescriptor {
+    /// Indicates the object type, while also holding
+    /// type-specific properties
+    pub properties: ObjectProperties,
+    /// The object color, including animated values.
+    pub color: Vec4,
+    /// Where to draw the object.
+    /// note types are centered
+    /// obstacles are centered on the X axis, and at Y/Z 0
+    pub transform: Mat4,
+    /// The object's index.
+    /// this is not guaranteed to be ordered or stable across runs or edits,
+    /// but is stable throughout an unmodified beatmap.
+    /// it's intended only as a unique id so that dissolve noise is stable per-object,
+    /// but not visually identical for every object.
+    pub index: usize,
+    /// The animation lifetime. between 0..=1
+    pub lifetime: f32,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum AnimationMode {
+    /// for editor views, ignores animations, and some custom_data properties.
+    /// from tracks/noodle.
+    ///
+    /// requires a beat_spacing
+    Linear {
+        /// The (look-behind, visible-count) that objects are displayed within.
+        beat_range: (u8, u16),
+        /// The physical distance between beats.
+        beat_spacing: f32,
+    },
+    /// Includes all noodle/tracks effects
+    Complex,
+}
+
+pub struct ChainDescriptorIterator<I> {
+    head: Option<ObjectDescriptor>,
+    link_iterator: I,
+}
+
+impl<I: Iterator<Item = ObjectDescriptor>> Iterator for ChainDescriptorIterator<I> {
+    type Item = ObjectDescriptor;
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some(d) = self.head.take() {
+            Some(d)
+        } else {
+            self.link_iterator.next()
+        }
+    }
+}
+
+impl<S, O: ObjWrapper> BeatmapController<S, O> {
+
+    fn make_descriptor<'s, G: GameObject<S>>(
+        rt: &'s RuntimeData,
+        wp: Mat4,
+        am: AnimationMode,
+        now: Now,
+        index: usize,
+        obj: &'s mut O::Obj<G, S>,
+    ) -> Option<ObjectDescriptor> {
+        let (obj, precomp) = O::obj(obj);
+        Self::make_descriptor_inner(rt, wp, am, now, index, obj, precomp)
+    }
+
+    fn make_descriptor_inner<'s, G: GameObject<S>>(
+        rt: &'s RuntimeData,
+        wp: Mat4,
+        am: AnimationMode,
+        now: Now,
+        index: usize,
+        obj: &'s mut G,
+        precomp: Option<&'s mut PrecomputedData>,
+    ) -> Option<ObjectDescriptor> {
+
+        let mut pc;
+        let precomp = match precomp {
+            Some(p) => p,
+            None => {
+                pc = PrecomputedData::default();
+                &mut pc
+            }
+        };
+
+        let (transform, lifetime) = match am {
+            AnimationMode::Linear { beat_spacing, beat_range: (s, e) } => obj.animate_simple(
+                wp,
+                now,
+                s, e,
+                beat_spacing,
+                rt,
+            ),
+            AnimationMode::Complex => obj.animate_complex(
+                wp,
+                now,
+                rt,
+                precomp,
+            ),
+        }?;
+
+        let (color, properties) = obj.properties(lifetime, rt);
+
+        Some(ObjectDescriptor {
+            properties,
+            color,
+            transform,
+            index,
+            lifetime,
+        })
+    }
+
+    fn make_chain_descriptors<'s>(
+        rt: &'s RuntimeData,
+        wp: Mat4,
+        am: AnimationMode,
+        now: Now,
+        index: usize,
+        obj: &'s mut O::Obj<ChainNote<S>, S>,
+    ) -> impl Iterator<Item = ObjectDescriptor> + 's {
+
+        let base = Self::make_descriptor(rt, wp, am, now, index, obj);
+        let (obj, precomp) = O::obj(obj);
+        let timings = precomp.and_then(|p| p.timings);
+
+        ChainDescriptorIterator {
+            head: base,
+            link_iterator: obj
+                .links_iter()
+                .filter_map(move |mut link| {
+                    let mut pc = PrecomputedData { timings, ..Default::default() };
+                    Self::make_descriptor_inner(rt, wp, am, now, link.index as usize, &mut link, Some(&mut pc))
+                })
+        }
+
+    }
+
+    /// Returns objects in order of:
+    /// `[color-notes..., bombs..., obstacles..., <chain-head, chain-links...>..., arcs...]`
+    /// chain notes are ordered so that the head is
+    /// immediately followed by all of its links,
+    /// the link count is also specified in the head's properties
+    pub fn iter_window<'s>(&'s mut self, world_position: Mat4, now: Now, animation_mode: AnimationMode) -> impl Iterator<Item = ObjectDescriptor> + 's {
+        let range = match animation_mode {
+            AnimationMode::Linear { beat_range: (s, e), .. } => {
+                let start = now.beat - s as f32;
+                let end = start + e as f32;
+                self.runtime_data.beat_to_seconds(start)..=self.runtime_data.beat_to_seconds(end)
+            },
+            AnimationMode::Complex => now.second..=now.second,
+        };
+
+        let wp = world_position;
+        let am = animation_mode;
+
+        let rt = &self.runtime_data;
+
+        let notes = self.color_notes
+            .window_mut(range.clone())
+            .filter_map(move |(i, o)| Self::make_descriptor(rt, wp, am, now, i, o));
+
+        let bombs = self.bomb_notes
+            .window_mut(range.clone())
+            .filter_map(move |(i, o)| Self::make_descriptor(rt, wp, am, now, i, o));
+
+        let obstacles = self.obstacles
+            .window_mut(range.clone())
+            .filter_map(move |(i, o)| Self::make_descriptor(rt, wp, am, now, i, o));
+
+        let chains = self.chain_notes
+            .window_mut(range.clone())
+            .flat_map(move |(i, o)| Self::make_chain_descriptors(rt, wp, am, now, i, o));
+
+        let arcs = self.arcs
+            .window_mut(range)
+            .filter_map(move |(i, o)| Self::make_descriptor(rt, wp, am, now, i, o));
+
+        notes.chain(bombs).chain(obstacles).chain(chains).chain(arcs)
+    }
+
+}
+
+pub(crate) const ROTATION_ANIM_TIME: f32 = 0.4;
+
+pub(crate) const JUMP_FAR_Z: f32 = 500.;
+pub(crate) const PRE_ROLL_SECONDS: f32 = 1.0;
+pub(crate) const POST_ROLL_SECONDS: f32 = 1.0;
+pub(crate) const LOOK_FREEZE_DISTANCE: f32 = 1.25;
+
 pub trait GameObject<ObjectSource> {
+    fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties);
     fn beat(&self) -> f32;
     fn grid_pos(&self) -> Vec2;
     fn get_orientation(&self) -> Quat;
@@ -229,6 +493,9 @@ pub trait GameObject<ObjectSource> {
     }
     fn duration(&self) -> f32 {
         0.
+    }
+    fn window_duration(&self) -> f32 {
+        self.duration()
     }
     fn physical_length(&self) -> f32 {
         self.duration()
@@ -266,8 +533,8 @@ pub trait GameObject<ObjectSource> {
         &self,
         mut m: Mat4,
         now: Now,
-        beats_before: u16,
-        visible_beat_count: u8,
+        beats_before: u8,
+        visible_beat_count: u16,
         beat_spacing: f32,
         data: &RuntimeData,
     ) -> Option<(Mat4, f32)> {
@@ -317,14 +584,8 @@ pub trait GameObject<ObjectSource> {
         mut m: Mat4,
         now: Now,
         data: &RuntimeData,
-        precomp: PrecomputedData,
+        precomp: &mut PrecomputedData,
     ) -> Option<(Mat4, f32)> {
-        const ROTATION_ANIM_TIME: f32 = 0.4;
-
-        const JUMP_FAR_Z: f32 = 500.;
-        const PRE_ROLL_SECONDS: f32 = 1.0;
-        const POST_ROLL_SECONDS: f32 = 1.0;
-        const LOOK_FREEZE_DISTANCE: f32 = 1.25;
 
         let b = self.beat();
 
@@ -332,36 +593,48 @@ pub trait GameObject<ObjectSource> {
             njs,
             hjd,
             reaction_time,
-        } = precomp.timings
-            .unwrap_or_else(
+        } = *precomp.timings.get_or_insert_with(
                 || data.timings(self.custom_njs(), self.custom_njs_offset())
             );
 
         let object_time = precomp.object_time
-            .map(|s| s.into_second(data))
-            .unwrap_or_else(|| data.beat_to_seconds(b));
+            .get_or_insert_with(|| SongTimeInstant::from_second(data.beat_to_seconds(b)))
+            .get_second(data);
 
-        let (s_time, d_time) = precomp.spawns
-            .unwrap_or_else(|| data.spawn_times_seconds(
-                SongTimeInstant::from_second(object_time),
-                SongTimeDelta::Beats(self.duration()),
-                reaction_time,
-            ));
+        let (s_time_inst, d_time_inst) = precomp.spawns
+            .get_or_insert_with(|| {
+                let (s, e) = data.spawn_times_seconds(
+                    SongTimeInstant::from_second(object_time),
+                    SongTimeDelta::Beats(self.duration()),
+                    reaction_time,
+                );
+                (
+                    SongTimeInstant::from_second(s),
+                    SongTimeInstant::from_second(e)
+                )
+            });
+        let s_time = s_time_inst.get_second(data);
+        let d_time = d_time_inst.get_second(data);
 
-        let pre_roll_start_time = s_time - PRE_ROLL_SECONDS;
-        let post_roll_end_time = d_time + POST_ROLL_SECONDS;
+        let (s_ext_inst, d_ext_inst) = precomp.extents
+            .get_or_insert_with(
+                || (
+                    SongTimeInstant::from_beat(data.seconds_to_beat(s_time - PRE_ROLL_SECONDS)),
+                    SongTimeInstant::from_beat(data.seconds_to_beat(d_time + POST_ROLL_SECONDS))
+                )
+            );
+        let pre_roll_start_time = s_ext_inst.get_second(data);
+        let post_roll_end_time = d_ext_inst.get_second(data);
 
-        let s_ext = data.seconds_to_beat(pre_roll_start_time);
-        let d_ext = data.seconds_to_beat(post_roll_end_time);
 
-        if !(s_ext..d_ext).contains(&now.beat) {
+        if !(pre_roll_start_time..post_roll_end_time).contains(&now.second) {
             return None;
         }
 
         let tracks = TrackList::from_track_keys(self.tracks(), &data.tracks_holder, self.animation());
 
-        let s_time_beat = data.seconds_to_beat(s_time);
-        let d_time_beat = data.seconds_to_beat(d_time);
+        let s_time_beat = s_time_inst.get_beat(data);
+        let d_time_beat = d_time_inst.get_beat(data);
         let raw_normal_time = f32::inverse_lerp(s_time_beat, d_time_beat, now.beat).clamp(0., 1.);
         if !raw_normal_time.is_finite() {
             eprintln!("erroneous time value: {raw_normal_time} ({s_time_beat}..{d_time_beat} : {}) ({s_time}..{d_time})", now.beat)
@@ -409,26 +682,27 @@ pub trait GameObject<ObjectSource> {
         let mut jump_vec = Vec3::new(gp.x, y, z);
 
 
-        if let Some(q) = tracks.get_rotation(normal_time, &data.base_provider_context) {
-            m *= Mat4::from_quat(q);
+        if !tracks.is_empty() {
+            if let Some(q) = tracks.get_rotation(normal_time, &data.base_provider_context) {
+                m *= Mat4::from_quat(q);
+            }
+            if let Some(q) = tracks.get_offset_rotation(normal_time, &data.base_provider_context) {
+                m *= Mat4::from_quat(q);
+            }
+            if let Some(val) = tracks.get_definite_position(normal_time, &data.base_provider_context) {
+                jump_vec *= Vec3::new(1., 1., 0.);
+                jump_vec += val;
+            }
+            if let Some(val) = tracks.get_position(normal_time, &data.base_provider_context) {
+                jump_vec += val;
+            }
+            if let Some(val) = tracks.get_offset_position(normal_time, &data.base_provider_context) {
+                jump_vec += val;
+            }
+            if let Some(val) = tracks.get_local_position(normal_time, &data.base_provider_context) {
+                jump_vec += val * 0.6;
+            }
         }
-        if let Some(q) = tracks.get_offset_rotation(normal_time, &data.base_provider_context) {
-            m *= Mat4::from_quat(q);
-        }
-        if let Some(val) = tracks.get_definite_position(normal_time, &data.base_provider_context) {
-            jump_vec *= Vec3::new(1., 1., 0.);
-            jump_vec += val;
-        }
-        if let Some(val) = tracks.get_position(normal_time, &data.base_provider_context) {
-            jump_vec += val;
-        }
-        if let Some(val) = tracks.get_offset_position(normal_time, &data.base_provider_context) {
-            jump_vec += val;
-        }
-        if let Some(val) = tracks.get_local_position(normal_time, &data.base_provider_context) {
-            jump_vec += val * 0.6;
-        }
-
 
         let jump_mat = Mat4::from_translation(jump_vec);
 
@@ -470,13 +744,15 @@ pub trait GameObject<ObjectSource> {
             base_rot
         };
 
-        if self.affected_by_scale()
-            && let Some(val) = tracks.get_scale(normal_time, &data.base_provider_context)
-        {
-            m *= Mat4::from_scale(val);
-        }
-        if let Some(val) = tracks.get_local_rotation(normal_time, &data.base_provider_context) {
-            m *= Mat4::from_quat(val);
+        if !tracks.is_empty() {
+            if self.affected_by_scale()
+                && let Some(val) = tracks.get_scale(normal_time, &data.base_provider_context)
+            {
+                m *= Mat4::from_scale(val);
+            }
+            if let Some(val) = tracks.get_local_rotation(normal_time, &data.base_provider_context) {
+                m *= Mat4::from_quat(val);
+            }
         }
 
         m *= Mat4::from_quat(final_rot);
@@ -562,8 +838,7 @@ pub enum ObjectType {
     Obstacle,
     ChainHead,
     ChainLink,
-    ArcHead,
-    ArcTail,
+    Arc,
 }
 
 
@@ -751,7 +1026,7 @@ pub struct ChainNote<ObjectSource> {
 }
 
 #[derive(Debug)]
-pub struct ChainNoteLink<ObjectSource> {
+pub struct ChainNoteLink<'c, ObjectSource> {
     pub grid_pos: Vec2,
     pub beat: f32,
     pub orientation: Quat,
@@ -761,7 +1036,7 @@ pub struct ChainNoteLink<ObjectSource> {
     pub index: u32,
     pub dissolve: f32,
 
-    pub custom_data: ChainCustomData,
+    pub custom_data: &'c ChainCustomData,
 
     pub _source: PhantomData<ObjectSource>,
 }
@@ -786,6 +1061,24 @@ pub struct Arc<ObjectSource> {
 }
 
 impl<ObjectSource> GameObject<ObjectSource> for ColorNote<ObjectSource> {
+    fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
+        let mut color = self.color.color(&rt.color_scheme);
+        let mut dissolve = self.dissolve;
+        let mut arrow_dissolve = self.dissolve;
+        let tracks = TrackList::from_track_keys(self.tracks(), &rt.tracks_holder, self.animation());
+
+        if let Some(col) = tracks.get_color(lifetime, &rt.base_provider_context) {
+            color = col;
+        }
+        if let Some(dis) = tracks.get_dissolve(lifetime, &rt.base_provider_context) {
+            dissolve = 1. - dis;
+        }
+        if let Some(dis) = tracks.get_arrow_dissolve(lifetime, &rt.base_provider_context) {
+            arrow_dissolve = 1. - dis;
+        }
+
+        (color, ObjectProperties::ColorNote { dissolve, arrow_dissolve })
+    }
     fn beat(&self) -> f32 {
         self.beat
     }
@@ -836,7 +1129,21 @@ impl<ObjectSource> GameObject<ObjectSource> for ColorNote<ObjectSource> {
     }
 }
 
-impl<ObjectSource: Debug> GameObject<ObjectSource> for BombNote<ObjectSource> {
+impl<ObjectSource> GameObject<ObjectSource> for BombNote<ObjectSource> {
+    fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
+        let mut color = self.color.color(&rt.color_scheme);
+        let mut dissolve = self.dissolve;
+        let tracks = TrackList::from_track_keys(self.tracks(), &rt.tracks_holder, self.animation());
+
+        if let Some(col) = tracks.get_color(lifetime, &rt.base_provider_context) {
+            color = col;
+        }
+        if let Some(dis) = tracks.get_dissolve(lifetime, &rt.base_provider_context) {
+            dissolve = 1. - dis;
+        }
+
+        (color, ObjectProperties::Bomb { dissolve })
+    }
     fn beat(&self) -> f32 {
         self.beat
     }
@@ -871,7 +1178,25 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for BombNote<ObjectSource> {
     }
 }
 
-impl<ObjectSource: Debug> GameObject<ObjectSource> for Obstacle<ObjectSource> {
+impl<ObjectSource> GameObject<ObjectSource> for Obstacle<ObjectSource> {
+    fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
+        let mut color = self.color.color(&rt.color_scheme);
+        let mut dissolve = self.dissolve;
+        let mut size = self.size;
+        let tracks = TrackList::from_track_keys(self.tracks(), &rt.tracks_holder, self.animation());
+
+        if let Some(col) = tracks.get_color(lifetime, &rt.base_provider_context) {
+            color = col;
+        }
+        if let Some(dis) = tracks.get_dissolve(lifetime, &rt.base_provider_context) {
+            dissolve = 1. - dis;
+        }
+        if let Some(v3) = tracks.get_scale(lifetime, &rt.base_provider_context) {
+            size *= v3;
+        }
+
+        (color, ObjectProperties::Obstacle { dissolve, size })
+    }
     fn beat(&self) -> f32 {
         self.beat
     }
@@ -934,7 +1259,25 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for Obstacle<ObjectSource> {
 }
 
 
-impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNote<ObjectSource> {
+impl<ObjectSource> GameObject<ObjectSource> for ChainNote<ObjectSource> {
+    fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
+        let mut color = self.color.color(&rt.color_scheme);
+        let mut dissolve = self.dissolve;
+        let mut arrow_dissolve = self.dissolve;
+        let tracks = TrackList::from_track_keys(self.tracks(), &rt.tracks_holder, self.animation());
+
+        if let Some(col) = tracks.get_color(lifetime, &rt.base_provider_context) {
+            color = col;
+        }
+        if let Some(dis) = tracks.get_dissolve(lifetime, &rt.base_provider_context) {
+            dissolve = 1. - dis;
+        }
+        if let Some(dis) = tracks.get_arrow_dissolve(lifetime, &rt.base_provider_context) {
+            arrow_dissolve = 1. - dis;
+        }
+
+        (color, ObjectProperties::ChainNoteHead { dissolve, arrow_dissolve, link_count: self.links.len() as u8 })
+    }
     fn beat(&self) -> f32 {
         self.head_beat
     }
@@ -957,6 +1300,9 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNote<ObjectSource> {
     }
     fn do_spawn_rotation(&self) -> bool {
         true
+    }
+    fn window_duration(&self) -> f32 {
+        self.tail_beat - self.head_beat
     }
     fn lane_rotation(&self) -> Quat {
         let w = self.custom_data.world_rotation;
@@ -983,12 +1329,44 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNote<ObjectSource> {
     }
 }
 
-impl<ObjectSource> ChainNote<ObjectSource> {
-    pub fn get_links(&self) -> Vec<ChainNoteLink<ObjectSource>> {
-        let slice_count = self.links.len();
-        if slice_count == 0 {
-            return Vec::new();
+pub struct ChainLinks<'c, ObjectSource> {
+    chain: &'c ChainNote<ObjectSource>,
+    spline: BezierCurve,
+    head_pos: Vec3,
+    gap: f32,
+    beat_span: f32,
+    front: usize,
+    back: usize,
+}
+
+impl<'c, ObjectSource> Iterator for ChainLinks<'c, ObjectSource> {
+    type Item = ChainNoteLink<'c, ObjectSource>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.front >= self.back {
+            return None;
         }
+        let n = self.front;
+        self.front += 1;
+        Some(self.make(n))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.back - self.front;
+        (len, Some(len))
+    }
+
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.front = self.front.saturating_add(n).min(self.back);
+        self.next()
+    }
+}
+impl<ObjectSource> ExactSizeIterator for ChainLinks<'_, ObjectSource> {}
+impl<ObjectSource> core::iter::FusedIterator for ChainLinks<'_, ObjectSource> {}
+
+impl<ObjectSource> ChainNote<ObjectSource> {
+    pub fn links_iter(&self) -> ChainLinks<'_, ObjectSource> {
+        let count = self.links.len();
 
         let head_pos = self.head_grid_pos.extend(0.);
         let tail_offset = self.tail_grid_pos.extend(0.) - head_pos;
@@ -996,38 +1374,63 @@ impl<ObjectSource> ChainNote<ObjectSource> {
         let f = 270f32.to_radians() - self.cut_direction.world_angle_radians();
         let ctrl = Vec3::new(-f.cos() * 0.5 * mag, f.sin() * 0.5 * mag, 0.);
 
-        let spline = BezierCurve::new(Vec3::ZERO, ctrl, tail_offset);
-
-        let gap = self.squish_factor / slice_count as f32;
-        let beat_span = self.tail_beat - self.head_beat;
-
-        let mut links = Vec::with_capacity(self.links.len());
-        for (i, data) in self.links.iter().enumerate() {
-            let i = i + 1;
-
-            let grid_pos = (spline.position(gap * i as f32) + head_pos).xy();
-            let angle = 270f32.to_radians() - spline.derivative(gap * i as f32).xy().to_angle();
-
-            let orientation = Quat::from_rotation_z(-angle);
-
-            links.push(ChainNoteLink {
-                grid_pos,
-                beat: self.head_beat + (beat_span * (gap * i as f32)),
-                orientation,
-                spawn_orientation: data.spawn_orientation,
-                lane_rotation_deg: self.head_lane_rotation_deg,
-                color: self.color,
-                index: self.index * 5 + i as u32 * 2,
-                dissolve: self.dissolve,
-                custom_data: self.custom_data.clone(),
-                _source: PhantomData
-            });
+        ChainLinks {
+            chain: self,
+            spline: BezierCurve::new(Vec3::ZERO, ctrl, tail_offset),
+            head_pos,
+            // Never read when count == 0, but avoids computing x / 0.
+            gap: if count == 0 { 0.0 } else { self.squish_factor / count as f32 },
+            beat_span: self.tail_beat - self.head_beat,
+            front: 0,
+            back: count,
         }
-        links
     }
 }
 
-impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNoteLink<ObjectSource> {
+impl<'a, ObjectSource> ChainLinks<'a, ObjectSource> {
+    fn make(&self, n: usize) -> ChainNoteLink<'a, ObjectSource> {
+        let c = self.chain;
+        let data = &c.links[n];
+        let i = n + 1; // sampled at 1..=count, never at the head itself
+        let t = self.gap * i as f32;
+
+        let grid_pos = (self.spline.position(t) + self.head_pos).xy();
+        let angle = 270f32.to_radians() - self.spline.derivative(t).xy().to_angle();
+
+        ChainNoteLink {
+            grid_pos,
+            beat: c.head_beat + self.beat_span * t,
+            orientation: Quat::from_rotation_z(-angle),
+            spawn_orientation: data.spawn_orientation,
+            lane_rotation_deg: c.head_lane_rotation_deg,
+            color: c.color,
+            index: c.index * 5 + i as u32 * 2,
+            dissolve: c.dissolve,
+            custom_data: &c.custom_data,
+            _source: PhantomData,
+        }
+    }
+}
+
+impl<'c, ObjectSource> GameObject<ObjectSource> for ChainNoteLink<'c, ObjectSource> {
+    fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
+        let mut color = self.color.color(&rt.color_scheme);
+        let mut dissolve = self.dissolve;
+        let mut arrow_dissolve = self.dissolve;
+        let tracks = TrackList::from_track_keys(self.tracks(), &rt.tracks_holder, self.animation());
+
+        if let Some(col) = tracks.get_color(lifetime, &rt.base_provider_context) {
+            color = col;
+        }
+        if let Some(dis) = tracks.get_dissolve(lifetime, &rt.base_provider_context) {
+            dissolve = 1. - dis;
+        }
+        if let Some(dis) = tracks.get_arrow_dissolve(lifetime, &rt.base_provider_context) {
+            arrow_dissolve = 1. - dis;
+        }
+
+        (color, ObjectProperties::ChainNoteLink { dissolve, arrow_dissolve })
+    }
     fn beat(&self) -> f32 {
         self.beat
     }
@@ -1073,7 +1476,12 @@ impl<ObjectSource: Debug> GameObject<ObjectSource> for ChainNoteLink<ObjectSourc
     }
 }
 
-impl<ObjectSource: Debug> GameObject<ObjectSource> for Arc<ObjectSource> {
+impl<ObjectSource> GameObject<ObjectSource> for Arc<ObjectSource> {
+    fn properties(&self, _lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
+        let color = self.color.color(&rt.color_scheme);
+
+        (color, ObjectProperties::Arc {})
+    }
     fn beat(&self) -> f32 {
         self.head_beat
     }
