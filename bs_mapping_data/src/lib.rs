@@ -913,6 +913,13 @@ impl SampleBasedBpmRegion {
             end_beat: self.end_beat,
         }
     }
+
+    pub fn bpm(&self, frequency: usize) -> f32 {
+        let beats = self.end_beat - self.start_beat;
+        let seconds = (self.end_sample - self.start_sample) as f64 / frequency as f64;
+        let minutes = seconds / 60.;
+        (beats / minutes) as f32
+    }
 }
 
 impl SampleBasedBpmRegions {
@@ -951,6 +958,21 @@ impl SampleBasedBpmRegions {
         Some(f64::lerp(region.start_beat, region.end_beat, delta))
     }
 
+    pub fn region_at_beat(&self, beat: f64) -> Option<&SampleBasedBpmRegion> {
+        let index = self.0.partition_point(|r| beat < r.start_beat);
+        self.0.get(index)
+    }
+
+    pub fn region_at_sample(&self, sample: usize) -> Option<&SampleBasedBpmRegion> {
+        let index = self.0.partition_point(|r| sample < r.start_sample);
+        self.0.get(index)
+    }
+
+    pub fn region_at_second(&self, second: f64, frequency: usize) -> Option<&SampleBasedBpmRegion> {
+        let index = self.0.partition_point(|r| (r.start_sample as f64 / frequency as f64) < second);
+        self.0.get(index)
+    }
+
     pub fn as_bpm_regions(&self, frequency: usize) -> BpmRegions {
         BpmRegions(
             self.0
@@ -958,6 +980,15 @@ impl SampleBasedBpmRegions {
                 .map(|r| r.as_bpm_region(frequency))
                 .collect()
         )
+    }
+}
+
+impl BpmRegion {
+    pub fn bpm(&self) -> f32 {
+        let beats = self.end_beat - self.start_beat;
+        let seconds = self.end_second - self.start_second;
+        let minutes = seconds / 60.;
+        (beats / minutes) as f32
     }
 }
 
@@ -979,37 +1010,55 @@ impl BpmRegions {
         let delta = f64::inverse_lerp(region.start_second, region.end_second, second);
         Some(f64::lerp(region.start_beat, region.end_beat, delta))
     }
+
+    pub fn region_at_beat(&self, beat: f64) -> Option<&BpmRegion> {
+        let index = self.0.partition_point(|r| beat < r.start_beat);
+        self.0.get(index)
+    }
+
+    pub fn region_at_second(&self, second: f64) -> Option<&BpmRegion> {
+        let index = self.0.partition_point(|r| second < r.start_second);
+        self.0.get(index)
+    }
+
 }
 
-trait AsBpmRegion {
+trait BpmRegionLike {
     fn into_bpm_region(self, frequency: usize) -> BpmRegion;
     fn as_bpm_region(&self, frequency: usize) -> Cow<'_, BpmRegion>;
+    fn bpm(&self, frequency: usize) -> f32;
 }
 
-impl AsBpmRegion for BpmRegion {
+impl BpmRegionLike for BpmRegion {
     fn into_bpm_region(self, _frequency: usize) -> BpmRegion {
         self
     }
     fn as_bpm_region(&self, _frequency: usize) -> Cow<'_, BpmRegion> {
         Cow::Borrowed(self)
     }
+    fn bpm(&self, _frequency: usize) -> f32 {
+        self.bpm()
+    }
 }
 
-impl AsBpmRegion for SampleBasedBpmRegion {
+impl BpmRegionLike for SampleBasedBpmRegion {
     fn into_bpm_region(self, frequency: usize) -> BpmRegion {
         self.as_bpm_region(frequency)
     }
     fn as_bpm_region(&self, frequency: usize) -> Cow<'_, BpmRegion> {
         Cow::Owned(self.as_bpm_region(frequency))
     }
+    fn bpm(&self, frequency: usize) -> f32 {
+        self.as_bpm_region(frequency).bpm()
+    }
 }
 
-trait AsBpmRegions {
+trait BpmRegionsLike {
     fn into_bpm_regions(self, frequency: usize) -> BpmRegions;
     fn as_bpm_regions(&self, frequency: usize) -> Cow<'_, BpmRegions>;
 }
 
-impl AsBpmRegions for BpmRegions {
+impl BpmRegionsLike for BpmRegions {
     fn into_bpm_regions(self, _frequency: usize) -> BpmRegions {
         self
     }
@@ -1018,7 +1067,7 @@ impl AsBpmRegions for BpmRegions {
     }
 }
 
-impl AsBpmRegions for SampleBasedBpmRegions {
+impl BpmRegionsLike for SampleBasedBpmRegions {
     fn into_bpm_regions(self, frequency: usize) -> BpmRegions {
         self.as_bpm_regions(frequency)
     }
