@@ -290,7 +290,7 @@ where
 
     #[deprecated(note = "switch to window or window_mut, or iterating from the BeatmapController")]
     /// provided for partial backwards-compatibility with the beatcraft editor
-    pub fn iter(&self) -> impl Iterator<Item = &G> + '_ {
+    pub fn iterate(&self) -> impl Iterator<Item = &G> + '_ {
         self.objects
             .iter()
             .map(|e| &e.obj.obj)
