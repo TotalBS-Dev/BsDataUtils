@@ -8,8 +8,8 @@ pub mod paths;
 use std::fmt::{Debug, Formatter};
 use std::ops::{Deref, DerefMut};
 use beatmap_core_proc::hex;
-use bs_mapping_data::{BpmRegion, SampleBasedBpmRegion};
-use glam::{Vec3, Vec4, FloatExt, UVec4, Mat4};
+use bs_mapping_data::SampleBasedBpmRegions;
+use glam::{Vec3, Vec4, UVec4, Mat4};
 use tracks_rs::prelude::*;
 
 use tracks_rs::animation::timeline_coroutine_manager::TimelineCoroutineManager;
@@ -215,7 +215,7 @@ pub struct RuntimeData {
     pub bpm: f32,
     pub spawn_offset: f32,
     pub color_scheme: ColorScheme,
-    pub bpm_regions: Vec<SampleBasedBpmRegion>,
+    pub bpm_regions: SampleBasedBpmRegions,
     pub sample_count: usize,
     pub sample_rate: u32,
     pub base_provider_context: BaseProviderContext,
@@ -241,8 +241,8 @@ impl std::fmt::Debug for RuntimeData {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TimeUnit {
-    Beat(f32),
-    Seconds(f32),
+    Beat(f64),
+    Second(f64),
     Sample(usize),
 }
 
@@ -251,7 +251,7 @@ impl RuntimeData {
         njs: f32,
         bpm: f32,
         spawn_offset: f32,
-        bpm_regions: Vec<SampleBasedBpmRegion>,
+        bpm_regions: SampleBasedBpmRegions,
         sample_count: usize,
         sample_rate: u32,
     ) -> Self {
@@ -322,20 +322,7 @@ impl RuntimeData {
     }
 
     pub fn seconds_to_beat(&self, seconds: f32) -> f32 {
-        let sample = seconds as f64 * self.sample_rate as f64;
-        for SampleBasedBpmRegion {
-            start_sample,
-            end_sample,
-            start_beat,
-            end_beat,
-        } in self.bpm_regions.iter()
-        {
-            if (*start_sample..=*end_sample).contains(&(sample as usize)) {
-                let x = f64::inverse_lerp(*start_sample as f64, *end_sample as f64, sample);
-                return f64::lerp(*start_beat, *end_beat, x) as f32;
-            }
-        }
-        (seconds as f64 / (60. / self.bpm as f64)) as f32
+        self.bpm_regions.second_to_beat(seconds as f64, self.sample_rate as usize).unwrap_or_default() as f32
     }
 
     pub fn beat_to_seconds(&self, beat: f32) -> f32 {
@@ -344,43 +331,15 @@ impl RuntimeData {
     }
 
     fn beat_to_sample(&self, beat: f64) -> usize {
-        for SampleBasedBpmRegion {
-            start_sample,
-            end_sample,
-            start_beat,
-            end_beat,
-        } in self.bpm_regions.iter()
-        {
-            if (*start_beat..=*end_beat).contains(&beat) {
-                let x = f64::inverse_lerp(*start_beat, *end_beat, beat);
-                return f64::lerp(*start_sample as f64, *end_sample as f64, x) as usize;
-            }
-        }
-        let s = beat * (60. / self.bpm as f64);
-        (s * self.sample_rate as f64) as usize
+        self.bpm_regions.beat_to_sample(beat).unwrap_or_default()
     }
 
     pub fn bpm(&self, time: TimeUnit) -> f32 {
-        let time_samples = match time {
-            TimeUnit::Sample(s) => s,
-            TimeUnit::Seconds(s) => (s * self.sample_rate as f32) as usize,
-            TimeUnit::Beat(b) => self.beat_to_sample(b as f64),
-        };
-
-        for SampleBasedBpmRegion {
-            start_sample,
-            end_sample,
-            start_beat,
-            end_beat,
-        } in self.bpm_regions.iter()
-        {
-            if (*start_sample..=*end_sample).contains(&time_samples) {
-                let seconds = (*end_sample - *start_sample) as f32 / self.sample_rate as f32;
-                let beats = *end_beat - *start_beat;
-                return (beats / seconds as f64 * 60.) as f32;
-            }
-        }
-        self.bpm
+        match time {
+            TimeUnit::Sample(s) => self.bpm_regions.region_at_sample(s),
+            TimeUnit::Second(s) => self.bpm_regions.region_at_second(s, self.sample_rate as usize),
+            TimeUnit::Beat(b) => self.bpm_regions.region_at_beat(b),
+        }.map(|r| r.bpm(self.sample_rate as usize)).unwrap_or(self.bpm)
     }
 
     fn calc_jumps(njs: f32, bpm: f32, spawn_offset: f32) -> (f32, f32) {
@@ -402,13 +361,6 @@ impl RuntimeData {
         let jd = hjd * 2. * spb * njs;
 
         (hjd, jd)
-    }
-
-    pub fn beat_to_pos_simple(&self, current_beat: f32, target_beat: f32) -> f32 {
-        let bps = self.bpm / 60.;
-        let delta_b = target_beat - current_beat;
-        let delta_s = delta_b / bps;
-        delta_s * self.njs
     }
 
     pub fn get_player_track_matrix(&self, now: Now, part: &PlayerObjectTarget) -> Option<Mat4> {

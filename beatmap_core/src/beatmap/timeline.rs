@@ -288,4 +288,17 @@ where
         Self::from_timed_inner(setup)
     }
 
+    #[deprecated(note = "switch to window or window_mut, or iterating from the BeatmapController")]
+    /// provided for partial backwards-compatibility with the beatcraft editor
+    pub fn iter(&self) -> impl Iterator<Item = &G> + '_ {
+        self.objects
+            .iter()
+            .map(|e| &e.obj.obj)
+            .chain(
+                self.outliers
+                    .iter()
+                    .map(|e| &e.obj.obj)
+            )
+    }
+
 }
