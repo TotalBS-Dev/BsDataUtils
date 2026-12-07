@@ -1,6 +1,7 @@
 use std::array;
 use std::collections::hash_map;
 use std::fmt::Formatter;
+use std::ops::{Add, Div, Mul, Sub};
 use std::str::FromStr;
 use serde::{Deserialize, Serialize, Serializer, Deserializer};
 use serde::de::{Error, Visitor, SeqAccess};
@@ -305,6 +306,25 @@ pub enum ModifierOperation {
     OpSub,
     OpMul,
     OpDiv,
+}
+
+impl ModifierOperation {
+    /// Applies `a [op] b`
+    /// `OpNone` just returns `b`.
+    #[inline]
+    pub fn apply<T>(self, a: T, b: T) -> T
+    where
+        Self: Sized + Copy,
+        T: Add<Output=T> + Sub<Output=T> + Mul<Output=T> + Div<Output=T>,
+    {
+        match self {
+            Self::OpNone => b,
+            Self::OpAdd => a + b,
+            Self::OpSub => a - b,
+            Self::OpMul => a * b,
+            Self::OpDiv => a / b,
+        }
+    }
 }
 
 impl FromStr for ModifierOperation {
