@@ -292,6 +292,19 @@ pub enum ObjectProperties {
     }
 }
 
+impl ObjectProperties {
+    pub fn object_type(&self) -> ObjectType {
+        match self {
+            ObjectProperties::ColorNote { .. } => ObjectType::ColorNote,
+            ObjectProperties::Bomb { .. } => ObjectType::BombNote,
+            ObjectProperties::Obstacle { .. } => ObjectType::Obstacle,
+            ObjectProperties::ChainNoteHead { .. } => ObjectType::ChainHead,
+            ObjectProperties::ChainNoteLink { .. } => ObjectType::ChainLink,
+            ObjectProperties::Arc { .. } => ObjectType::Arc,
+        }
+    }
+}
+
 pub struct ObjectDescriptor {
     /// Indicates the object type, while also holding
     /// type-specific properties
@@ -476,8 +489,30 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
         G::get(self, id)
     }
 
+    pub fn get_by_type(&self, typ: ObjectType, id: ObjectId) -> Option<&dyn GameObject<S>> {
+        match typ {
+            ObjectType::ColorNote => Some(self.get::<ColorNote<S>>(id)?),
+            ObjectType::BombNote => Some(self.get::<BombNote<S>>(id)?),
+            ObjectType::Obstacle => Some(self.get::<Obstacle<S>>(id)?),
+            ObjectType::ChainHead => Some(self.get::<ChainNote<S>>(id)?),
+            ObjectType::ChainLink => None,
+            ObjectType::Arc => Some(self.get::<Arc<S>>(id)?),
+        }
+    }
+
     pub fn get_mut<G: ControllerQueryable<S, O>>(&mut self, id: ObjectId) -> Option<&mut G> {
         G::get_mut(self, id)
+    }
+
+    pub fn get_by_type_mut(&mut self, typ: ObjectType, id: ObjectId) -> Option<&mut dyn GameObject<S>> {
+        match typ {
+            ObjectType::ColorNote => Some(self.get_mut::<ColorNote<S>>(id)?),
+            ObjectType::BombNote => Some(self.get_mut::<BombNote<S>>(id)?),
+            ObjectType::Obstacle => Some(self.get_mut::<Obstacle<S>>(id)?),
+            ObjectType::ChainHead => Some(self.get_mut::<ChainNote<S>>(id)?),
+            ObjectType::ChainLink => None,
+            ObjectType::Arc => Some(self.get_mut::<Arc<S>>(id)?),
+        }
     }
 
 }
