@@ -515,6 +515,48 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
         }
     }
 
+    pub fn visit<V: Visitor<S>>(&self, typ: ObjectType, id: ObjectId, visitor: V) -> Option<V::Output> {
+        match typ {
+            ObjectType::ColorNote => self.get::<ColorNote<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::BombNote => self.get::<BombNote<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::Obstacle => self.get::<Obstacle<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::ChainHead => self.get::<ChainNote<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::ChainLink => None,
+            ObjectType::Arc => self.get::<Arc<S>>(id).map(|o| visitor.visit(o)),
+        }
+    }
+
+    pub fn visit_mut<V: VisitorMut<S>>(&mut self, typ: ObjectType, id: ObjectId, visitor: V) -> Option<V::Output> {
+        match typ {
+            ObjectType::ColorNote => self.get_mut::<ColorNote<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::BombNote => self.get_mut::<BombNote<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::Obstacle => self.get_mut::<Obstacle<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::ChainHead => self.get_mut::<ChainNote<S>>(id).map(|o| visitor.visit(o)),
+            ObjectType::ChainLink => None,
+            ObjectType::Arc => self.get_mut::<Arc<S>>(id).map(|o| visitor.visit(o)),
+        }
+    }
+
+}
+
+/// visits an object in a BeatmapController.
+/// a Visitor can be used where a VisitorMut is allowed.
+pub trait Visitor<S> {
+    type Output;
+    fn visit<G: GameObject<S>>(self, obj: &G) -> Self::Output;
+}
+
+/// visits an object in a BeatmapController, possible modifying the object.
+pub trait VisitorMut<S> {
+    type Output;
+    fn visit<G: GameObject<S>>(self, obj: &mut G) -> Self::Output;
+}
+
+impl<T: Visitor<S>, S> VisitorMut<S> for T {
+    type Output = <T as Visitor<S>>::Output;
+    fn visit<G: GameObject<S>>(self, obj: &mut G) -> Self::Output {
+        Visitor::visit(self, obj)
+    }
 }
 
 pub trait ControllerQueryable<S, O: ObjWrapper> {
