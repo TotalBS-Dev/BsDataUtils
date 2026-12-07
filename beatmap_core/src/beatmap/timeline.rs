@@ -259,6 +259,22 @@ impl<T> Timeline<T> {
 
     }
 
+    pub fn get(&self, id: ObjectId) -> Option<&T> {
+        match id {
+            ObjectId::Normal(i) => self.objects.get(i as usize).map(|o| &o.obj),
+            ObjectId::Outlier(i) => self.outliers.get(i as usize).map(|o| &o.obj),
+            ObjectId::Auxiliary(_) => None,
+        }
+    }
+
+    pub fn get_mut(&mut self, id: ObjectId) -> Option<&mut T> {
+        match id {
+            ObjectId::Normal(i) => self.objects.get_mut(i as usize).map(|o| &mut o.obj),
+            ObjectId::Outlier(i) => self.outliers.get_mut(i as usize).map(|o| &mut o.obj),
+            ObjectId::Auxiliary(_) => None,
+        }
+    }
+
 }
 
 impl<G, S> Timeline<PrecomputedGameObject<G, S>>

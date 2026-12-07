@@ -222,6 +222,7 @@ fn look_rotation(forward: Vec3, up: Vec3) -> Quat {
 pub trait ObjWrapper {
     type Obj<G: GameObject<S>, S>;
     fn obj<G: GameObject<S>, S>(o: &mut Self::Obj<G, S>) -> (&mut G, Option<&mut PrecomputedData>);
+    fn get<G: GameObject<S>, S>(o: &Self::Obj<G, S>) -> &G;
 }
 
 pub struct Plain;
@@ -230,6 +231,9 @@ impl ObjWrapper for Plain {
     fn obj<G: GameObject<S>, S>(o: &mut Self::Obj<G, S>) -> (&mut G, Option<&mut PrecomputedData>) {
         (o, None)
     }
+    fn get<G: GameObject<S>, S>(o: &Self::Obj<G, S>) -> &G {
+        o
+    }
 }
 
 pub struct Precomputed;
@@ -237,6 +241,9 @@ impl ObjWrapper for Precomputed {
     type Obj<G: GameObject<S>, S> = PrecomputedGameObject<G, S>;
     fn obj<G: GameObject<S>, S>(o: &mut Self::Obj<G, S>) -> (&mut G, Option<&mut PrecomputedData>) {
         o.obj_data_mut()
+    }
+    fn get<G: GameObject<S>, S>(o: &Self::Obj<G, S>) -> &G {
+        o.obj()
     }
 }
 
@@ -465,7 +472,66 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
         notes.chain(bombs).chain(obstacles).chain(chains).chain(arcs)
     }
 
+    pub fn get<G: ControllerQueryable<S, O>>(&self, id: ObjectId) -> Option<&G> {
+        G::get(self, id)
+    }
+
+    pub fn get_mut<G: ControllerQueryable<S, O>>(&mut self, id: ObjectId) -> Option<&mut G> {
+        G::get_mut(self, id)
+    }
+
 }
+
+pub trait ControllerQueryable<S, O: ObjWrapper> {
+    fn get(controller: &BeatmapController<S, O>, id: ObjectId) -> Option<&Self>;
+    fn get_mut(controller: &mut BeatmapController<S, O>, id: ObjectId) -> Option<&mut Self>;
+}
+
+impl<S, O: ObjWrapper> ControllerQueryable<S, O> for ColorNote<S> {
+    fn get(controller: &BeatmapController<S, O>, id: ObjectId) -> Option<&Self> {
+        controller.color_notes.get(id).map(O::get)
+    }
+    fn get_mut(controller: &mut BeatmapController<S, O>, id: ObjectId) -> Option<&mut Self> {
+        controller.color_notes.get_mut(id).map(|m| O::obj(m).0)
+    }
+}
+
+impl<S, O: ObjWrapper> ControllerQueryable<S, O> for BombNote<S> {
+    fn get(controller: &BeatmapController<S, O>, id: ObjectId) -> Option<&Self> {
+        controller.bomb_notes.get(id).map(O::get)
+    }
+    fn get_mut(controller: &mut BeatmapController<S, O>, id: ObjectId) -> Option<&mut Self> {
+        controller.bomb_notes.get_mut(id).map(|m| O::obj(m).0)
+    }
+}
+
+impl<S, O: ObjWrapper> ControllerQueryable<S, O> for Obstacle<S> {
+    fn get(controller: &BeatmapController<S, O>, id: ObjectId) -> Option<&Self> {
+        controller.obstacles.get(id).map(O::get)
+    }
+    fn get_mut(controller: &mut BeatmapController<S, O>, id: ObjectId) -> Option<&mut Self> {
+        controller.obstacles.get_mut(id).map(|m| O::obj(m).0)
+    }
+}
+
+impl<S, O: ObjWrapper> ControllerQueryable<S, O> for ChainNote<S> {
+    fn get(controller: &BeatmapController<S, O>, id: ObjectId) -> Option<&Self> {
+        controller.chain_notes.get(id).map(O::get)
+    }
+    fn get_mut(controller: &mut BeatmapController<S, O>, id: ObjectId) -> Option<&mut Self> {
+        controller.chain_notes.get_mut(id).map(|m| O::obj(m).0)
+    }
+}
+
+impl<S, O: ObjWrapper> ControllerQueryable<S, O> for Arc<S> {
+    fn get(controller: &BeatmapController<S, O>, id: ObjectId) -> Option<&Self> {
+        controller.arcs.get(id).map(O::get)
+    }
+    fn get_mut(controller: &mut BeatmapController<S, O>, id: ObjectId) -> Option<&mut Self> {
+        controller.arcs.get_mut(id).map(|m| O::obj(m).0)
+    }
+}
+
 
 pub(crate) const ROTATION_ANIM_TIME: f32 = 0.4;
 
