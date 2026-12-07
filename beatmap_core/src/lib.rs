@@ -322,16 +322,22 @@ impl RuntimeData {
     }
 
     pub fn seconds_to_beat(&self, seconds: f32) -> f32 {
-        self.bpm_regions.second_to_beat(seconds as f64, self.sample_rate as usize).unwrap_or_default() as f32
+        self.bpm_regions
+            .second_to_beat(seconds as f64, self.sample_rate as usize)
+            .unwrap_or_else(|| seconds as f64 * self.bpm as f64 / 60.) as f32
     }
 
     pub fn beat_to_seconds(&self, beat: f32) -> f32 {
-        let sample = self.beat_to_sample(beat as f64);
-        (sample as f64 / self.sample_rate as f64) as f32
+        match self.bpm_regions.beat_to_sample(beat as f64) {
+            Some(s) => (s as f64 / self.sample_rate as f64) as f32,
+            None => (beat as f64 * 60. / self.bpm as f64) as f32,
+        }
     }
 
     fn beat_to_sample(&self, beat: f64) -> usize {
-        self.bpm_regions.beat_to_sample(beat).unwrap_or_default()
+        self.bpm_regions.beat_to_sample(beat).unwrap_or_else(|| {
+            (beat * 60. / self.bpm as f64 * self.sample_rate as f64).max(0.) as usize
+        })
     }
 
     pub fn bpm(&self, time: TimeUnit) -> f32 {
