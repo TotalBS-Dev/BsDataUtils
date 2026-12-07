@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{AnyEnvironment, BpmRegion, Environment, Environment360, InfoVersion, MapCharacteristic, MapDifficulty, MapVersion, RGBAColor};
+use super::{AnyEnvironment, SampleBasedBpmRegion, Environment, Environment360, InfoVersion, MapCharacteristic, MapDifficulty, MapVersion, RGBAColor};
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
@@ -152,7 +152,7 @@ pub struct BpmRegionV2 {
     pub end_beat: f64,
 }
 
-impl From<&BpmRegionV2> for BpmRegion {
+impl From<&BpmRegionV2> for SampleBasedBpmRegion {
     fn from(value: &BpmRegionV2) -> Self {
         Self {
             start_sample: value.start_index,

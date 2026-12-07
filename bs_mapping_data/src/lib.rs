@@ -627,9 +627,16 @@ impl SpawnRotationAngle {
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Copy, Clone)]
-pub struct BpmRegion {
+pub struct SampleBasedBpmRegion {
     pub start_sample: usize,
     pub end_sample: usize,
+    pub start_beat: f64,
+    pub end_beat: f64,
+}
+
+pub struct BpmRegion {
+    pub start_second: f64,
+    pub end_second: f64,
     pub start_beat: f64,
     pub end_beat: f64,
 }
@@ -873,7 +880,7 @@ impl InfoFile {
 
 #[cfg(feature = "info")]
 impl AudioDataFile {
-    pub fn bpm_regions(&self) -> Vec<BpmRegion> {
+    pub fn bpm_regions(&self) -> Vec<SampleBasedBpmRegion> {
         #[allow(clippy::single_match, unreachable_patterns)]
         match self {
             #[cfg(any(feature = "v2", feature = "v3"))]

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{AnyEnvironment, BpmRegion, InfoVersion, MapCharacteristic, MapDifficulty, MapVersion};
+use crate::{AnyEnvironment, SampleBasedBpmRegion, InfoVersion, MapCharacteristic, MapDifficulty, MapVersion};
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, Serialize, Deserialize)]
@@ -111,7 +111,7 @@ pub struct BpmRegionV4 {
     pub end_beat: f64,
 }
 
-impl From<&BpmRegionV4> for BpmRegion {
+impl From<&BpmRegionV4> for SampleBasedBpmRegion {
     fn from(value: &BpmRegionV4) -> Self {
         Self {
             start_sample: value.start_index,
