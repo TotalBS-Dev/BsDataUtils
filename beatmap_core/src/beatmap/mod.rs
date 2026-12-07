@@ -16,7 +16,7 @@ use tracks_rs::base_value::BaseValue;
 use tracks_rs::prelude::BaseProviderContext;
 use bs_mapping_data::custom_data::{OptVec2, OptVec3};
 use smallvec::SmallVec;
-use crate::beatmap::timeline::{PrecomputedGameObject, Timeline};
+use crate::beatmap::timeline::{ObjectId, PrecomputedGameObject, Timeline};
 use crate::paths::Now;
 
 pub trait CutDirectionExt {
@@ -295,12 +295,12 @@ pub struct ObjectDescriptor {
     /// note types are centered
     /// obstacles are centered on the X axis, and at Y/Z 0
     pub transform: Mat4,
-    /// The object's index.
+    /// The object's id.
     /// this is not guaranteed to be ordered or stable across runs or edits,
     /// but is stable throughout an unmodified beatmap.
     /// it's intended only as a unique id so that dissolve noise is stable per-object,
     /// but not visually identical for every object.
-    pub index: usize,
+    pub id: ObjectId,
     /// The animation lifetime. between 0..=1
     pub lifetime: f32,
 }
@@ -344,11 +344,11 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
         wp: Mat4,
         am: AnimationMode,
         now: Now,
-        index: usize,
+        id: ObjectId,
         obj: &'s mut O::Obj<G, S>,
     ) -> Option<ObjectDescriptor> {
         let (obj, precomp) = O::obj(obj);
-        Self::make_descriptor_inner(rt, wp, am, now, index, obj, precomp)
+        Self::make_descriptor_inner(rt, wp, am, now, id, obj, precomp)
     }
 
     fn make_descriptor_inner<'s, G: GameObject<S>>(
@@ -356,7 +356,7 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
         wp: Mat4,
         am: AnimationMode,
         now: Now,
-        index: usize,
+        id: ObjectId,
         obj: &'s mut G,
         precomp: Option<&'s mut PrecomputedData>,
     ) -> Option<ObjectDescriptor> {
@@ -392,7 +392,7 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
             properties,
             color,
             transform,
-            index,
+            id,
             lifetime,
         })
     }
@@ -402,11 +402,11 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
         wp: Mat4,
         am: AnimationMode,
         now: Now,
-        index: usize,
+        id: ObjectId,
         obj: &'s mut O::Obj<ChainNote<S>, S>,
     ) -> impl Iterator<Item = ObjectDescriptor> + 's {
 
-        let base = Self::make_descriptor(rt, wp, am, now, index, obj);
+        let base = Self::make_descriptor(rt, wp, am, now, id, obj);
         let (obj, precomp) = O::obj(obj);
         let timings = precomp.and_then(|p| p.timings);
 
@@ -416,7 +416,7 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
                 .links_iter()
                 .filter_map(move |mut link| {
                     let mut pc = PrecomputedData { timings, ..Default::default() };
-                    Self::make_descriptor_inner(rt, wp, am, now, link.index as usize, &mut link, Some(&mut pc))
+                    Self::make_descriptor_inner(rt, wp, am, now, ObjectId::Auxiliary(link.index), &mut link, Some(&mut pc))
                 })
         }
 

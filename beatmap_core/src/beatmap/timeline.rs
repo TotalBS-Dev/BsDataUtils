@@ -66,6 +66,22 @@ impl<T> SpawnTimed<T> for TimedObject<T> {
     }
 }
 
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum ObjectId {
+    Normal(u32),
+    Outlier(u32),
+    Auxiliary(u32),
+}
+impl ObjectId {
+    pub fn as_usize(self) -> usize {
+        match self {
+            Self::Normal(u) => u as usize,
+            Self::Outlier(u) => 1usize.rotate_right(2) | (u as usize),
+            Self::Auxiliary(u) => 1usize.rotate_right(1) | (u as usize),
+        }
+    }
+}
+
 /// Time-sorted list of objects,
 /// stores the spawn and despawn times to know the iteration window
 /// which skips iterating most of the actual list, which is good
@@ -176,7 +192,7 @@ impl<T> Timeline<T> {
     ///
     /// the range ignores whether endpoints are inclusive/exclusive
     /// since that only has a minor difference.
-    pub fn window(&self, range: impl RangeBounds<f32>) -> impl Iterator<Item = (usize, &T)> + '_ {
+    pub fn window(&self, range: impl RangeBounds<f32>) -> impl Iterator<Item = (ObjectId, &T)> + '_ {
         let start_bound = match range.start_bound() {
             Bound::Included(i) => *i,
             Bound::Excluded(e) => *e,
@@ -191,18 +207,17 @@ impl<T> Timeline<T> {
         let end = self.objects.partition_point(|e| e.spawn <= end_bound);
         let start = self.objects[..end].partition_point(|e| e.max_despawn <= start_bound);
         let long_end = self.outliers.partition_point(|e| e.spawn <= end_bound);
-        let l = self.objects.len();
 
         let short = self.objects[start..end]
             .iter()
             .enumerate()
             .filter(move |(_, e)| e.despawn > start_bound)
-            .map(move |(i, e)| (i + start, e));
+            .map(move |(i, e)| (ObjectId::Normal((i + start) as u32), e));
         let long = self.outliers[..long_end]
             .iter()
             .enumerate()
             .filter(move |(_, e)| e.spawn <= end_bound && e.despawn > start_bound)
-            .map(move |(i, e)| (i + l, e));
+            .map(move |(i, e)| (ObjectId::Outlier(i as u32), e));
 
         short.chain(long).map(|(i, e)| (i, &e.obj))
     }
@@ -213,7 +228,7 @@ impl<T> Timeline<T> {
     ///
     /// the object's index is also provided, but may not represent the exact
     /// ordering of elements due to outliers.
-    pub fn window_mut(&mut self, range: impl RangeBounds<f32>) ->impl Iterator<Item = (usize, &mut T)> + '_ {
+    pub fn window_mut(&mut self, range: impl RangeBounds<f32>) ->impl Iterator<Item = (ObjectId, &mut T)> + '_ {
         let start_bound = match range.start_bound() {
             Bound::Included(i) => *i,
             Bound::Excluded(e) => *e,
@@ -228,17 +243,16 @@ impl<T> Timeline<T> {
         let end = self.objects.partition_point(|e| e.spawn <= end_bound);
         let start = self.objects[..end].partition_point(|e| e.max_despawn <= start_bound);
         let long_end = self.outliers.partition_point(|e| e.spawn <= end_bound);
-        let l = self.objects.len();
 
         let short = self.objects[start..end]
             .iter_mut()
             .enumerate()
-            .map(move |(i, e)| (i + start, e))
+            .map(move |(i, e)| (ObjectId::Normal((i + start) as u32), e))
             .filter(move |(_, e)| e.despawn > start_bound);
         let long = self.outliers[..long_end]
             .iter_mut()
             .enumerate()
-            .map(move |(i, e)| (i + l, e))
+            .map(move |(i, e)| (ObjectId::Outlier(i as u32), e))
             .filter(move |(_, e)| e.spawn <= end_bound && e.despawn > start_bound);
 
         short.chain(long).map(|(i, e)| (i, &mut e.obj))
