@@ -1462,6 +1462,9 @@ impl<ObjectSource> GameObject<ObjectSource> for ChainNote<ObjectSource> {
     fn window_duration(&self) -> f32 {
         self.tail_beat - self.head_beat
     }
+    fn arrow_type(&self) -> ArrowType {
+        ArrowType::Arrow
+    }
     fn lane_rotation(&self) -> Quat {
         let w = self.custom_data.world_rotation;
         Quat::from_xyzw(-w.x, w.y, w.z, -w.w) *
@@ -1614,6 +1617,9 @@ impl<'c, ObjectSource> GameObject<ObjectSource> for ChainNoteLink<'c, ObjectSour
     }
     fn do_spawn_rotation(&self) -> bool {
         true
+    }
+    fn arrow_type(&self) -> ArrowType {
+        ArrowType::ChainDot
     }
     fn lane_rotation(&self) -> Quat {
         let w = self.custom_data.world_rotation;
