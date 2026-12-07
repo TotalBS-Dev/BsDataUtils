@@ -541,6 +541,7 @@ pub(crate) const POST_ROLL_SECONDS: f32 = 1.0;
 pub(crate) const LOOK_FREEZE_DISTANCE: f32 = 1.25;
 
 pub trait GameObject<ObjectSource> {
+    fn object_type(&self) -> ObjectType;
     fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties);
     fn beat(&self) -> f32;
     fn grid_pos(&self) -> Vec2;
@@ -1127,6 +1128,9 @@ pub struct Arc<ObjectSource> {
 }
 
 impl<ObjectSource> GameObject<ObjectSource> for ColorNote<ObjectSource> {
+    fn object_type(&self) -> ObjectType {
+        ObjectType::ColorNote
+    }
     fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
         let mut color = self.color.color(&rt.color_scheme);
         let mut dissolve = self.dissolve;
@@ -1196,6 +1200,9 @@ impl<ObjectSource> GameObject<ObjectSource> for ColorNote<ObjectSource> {
 }
 
 impl<ObjectSource> GameObject<ObjectSource> for BombNote<ObjectSource> {
+    fn object_type(&self) -> ObjectType {
+        ObjectType::BombNote
+    }
     fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
         let mut color = self.color.color(&rt.color_scheme);
         let mut dissolve = self.dissolve;
@@ -1245,6 +1252,9 @@ impl<ObjectSource> GameObject<ObjectSource> for BombNote<ObjectSource> {
 }
 
 impl<ObjectSource> GameObject<ObjectSource> for Obstacle<ObjectSource> {
+    fn object_type(&self) -> ObjectType {
+        ObjectType::Obstacle
+    }
     fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
         let mut color = self.color.color(&rt.color_scheme);
         let mut dissolve = self.dissolve;
@@ -1326,6 +1336,9 @@ impl<ObjectSource> GameObject<ObjectSource> for Obstacle<ObjectSource> {
 
 
 impl<ObjectSource> GameObject<ObjectSource> for ChainNote<ObjectSource> {
+    fn object_type(&self) -> ObjectType {
+        ObjectType::ChainHead
+    }
     fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
         let mut color = self.color.color(&rt.color_scheme);
         let mut dissolve = self.dissolve;
@@ -1479,6 +1492,9 @@ impl<'a, ObjectSource> ChainLinks<'a, ObjectSource> {
 }
 
 impl<'c, ObjectSource> GameObject<ObjectSource> for ChainNoteLink<'c, ObjectSource> {
+    fn object_type(&self) -> ObjectType {
+        ObjectType::ChainLink
+    }
     fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
         let mut color = self.color.color(&rt.color_scheme);
         let mut dissolve = self.dissolve;
@@ -1543,6 +1559,9 @@ impl<'c, ObjectSource> GameObject<ObjectSource> for ChainNoteLink<'c, ObjectSour
 }
 
 impl<ObjectSource> GameObject<ObjectSource> for Arc<ObjectSource> {
+    fn object_type(&self) -> ObjectType {
+        ObjectType::Arc
+    }
     fn properties(&self, _lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
         let color = self.color.color(&rt.color_scheme);
 
