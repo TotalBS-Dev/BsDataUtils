@@ -123,6 +123,7 @@ impl From<crate::animation_v3::CustomEventV3> for CustomEvent {
     }
 }
 
+/// A wrapper around V2 and V3 syntax styles.
 /// WARNING:
 /// serializing this is NOT the same as serializing the value of one of the variants.
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -352,7 +353,7 @@ pub struct PointDef {
 /// `[ values+, modifiers* ]`
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq)]
-pub struct PlainPointDef {
+pub struct SinglePointDef {
     pub values: SmallVec<[PointValue; 2]>,
     pub modifiers: Vec<ModifierValue>,
 }
@@ -363,7 +364,7 @@ pub struct PlainPointDef {
 #[allow(clippy::large_enum_variant)]
 pub enum PointDefinition {
     Reference(String),
-    SinglePoint(PlainPointDef),
+    SinglePoint(SinglePointDef),
     Points(SmallVec<[PointDef; 2]>),
 }
 
@@ -371,7 +372,7 @@ pub enum PointDefinition {
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum PointDefinitionKeyframesRef<'p> {
-    SinglePoint(&'p PlainPointDef),
+    SinglePoint(&'p SinglePointDef),
     Points(&'p SmallVec<[PointDef; 2]>),
 }
 
@@ -380,7 +381,7 @@ pub enum PointDefinitionKeyframesRef<'p> {
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum PointDefinitionKeyframes {
-    SinglePoint(PlainPointDef),
+    SinglePoint(SinglePointDef),
     Points(SmallVec<[PointDef; 2]>),
 }
 
@@ -465,7 +466,7 @@ impl Serialize for ModifierValue {
     }
 }
 
-impl Serialize for PlainPointDef {
+impl Serialize for SinglePointDef {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
@@ -484,12 +485,12 @@ impl Serialize for PlainPointDef {
     }
 }
 
-impl<'de> Deserialize<'de> for PlainPointDef {
+impl<'de> Deserialize<'de> for SinglePointDef {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
-        deserializer.deserialize_seq(PlainPointDefVisitor)
+        deserializer.deserialize_seq(SinglePointDefVisitor)
     }
 }
 
@@ -602,7 +603,7 @@ impl<'de> Deserialize<'de> for RawPointDefValue<'de> {
     }
 }
 
-impl PlainPointDef {
+impl SinglePointDef {
     fn from_raw<'v>(items: impl IntoIterator<Item = Rv<'v>>) -> Result<Self, String> {
         let mut values = SmallVec::new();
         let mut modifiers = Vec::new();
@@ -690,21 +691,21 @@ impl<'de> Visitor<'de> for PointDefVisitor {
     }
 }
 
-struct PlainPointDefVisitor;
-impl<'de> Visitor<'de> for PlainPointDefVisitor {
-    type Value = PlainPointDef;
+struct SinglePointDefVisitor;
+impl<'de> Visitor<'de> for SinglePointDefVisitor {
+    type Value = SinglePointDef;
     fn expecting(&self, f: &mut Formatter) -> std::fmt::Result { write!(f, "a tracks point definition") }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<PlainPointDef, A::Error> {
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<SinglePointDef, A::Error> {
         let mut raw: SmallVec<[Rv; 8]> = SmallVec::new();
         while let Some(v) = seq.next_element()? { raw.push(v); }
-        PlainPointDef::from_raw(raw).map_err(A::Error::custom)
+        SinglePointDef::from_raw(raw).map_err(A::Error::custom)
     }
 }
 
 #[inline(always)]
 fn parse_points<'de, A: SeqAccess<'de>>(
     mut seq: A,
-) -> Result<Result<PlainPointDef, SmallVec<[PointDef; 2]>>, A::Error> {
+) -> Result<Result<SinglePointDef, SmallVec<[PointDef; 2]>>, A::Error> {
     let mut raw: SmallVec<[Rv; 4]> = SmallVec::new();
     while let Some(v) = seq.next_element::<Rv>()? { raw.push(v); }
 
@@ -718,7 +719,7 @@ fn parse_points<'de, A: SeqAccess<'de>>(
         }
         Ok(Err(pts))
     } else {
-        Ok(Ok(PlainPointDef::from_raw(raw).map_err(A::Error::custom)?))
+        Ok(Ok(SinglePointDef::from_raw(raw).map_err(A::Error::custom)?))
     }
 }
 
