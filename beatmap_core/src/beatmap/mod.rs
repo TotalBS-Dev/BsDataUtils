@@ -541,6 +541,36 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
 
 }
 
+#[macro_export]
+macro_rules! with_object {
+    ($ctrl:expr, $typ:expr, $id:expr, |$obj:ident| $body:expr) => {
+        match $typ {
+            $crate::beatmap::ObjectType::ColorNote => $ctrl.get::<$crate::beatmap::ColorNote<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::BombNote  => $ctrl.get::<$crate::beatmap::BombNote<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::Obstacle  => $ctrl.get::<$crate::beatmap::Obstacle<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::ChainHead => $ctrl.get::<$crate::beatmap::ChainNote<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::ChainLink => None,
+            $crate::beatmap::ObjectType::Arc       => $ctrl.get::<$crate::beatmap::Arc<_>>($id).map(|$obj| $body),
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! with_object_mut {
+    ($ctrl:expr, $typ:expr, $id:expr, |$obj:ident| $body:expr) => {
+        match $typ {
+            $crate::beatmap::ObjectType::ColorNote => $ctrl.get_mut::<$crate::beatmap::ColorNote<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::BombNote  => $ctrl.get_mut::<$crate::beatmap::BombNote<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::Obstacle  => $ctrl.get_mut::<$crate::beatmap::Obstacle<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::ChainHead => $ctrl.get_mut::<$crate::beatmap::ChainNote<_>>($id).map(|$obj| $body),
+            $crate::beatmap::ObjectType::ChainLink => None,
+            $crate::beatmap::ObjectType::Arc       => $ctrl.get_mut::<$crate::beatmap::Arc<_>>($id).map(|$obj| $body),
+        }
+    };
+}
+
+pub use with_object;
+
 /// visits an object in a BeatmapController.
 /// a Visitor can be used where a VisitorMut is allowed.
 pub trait Visitor<S> {
