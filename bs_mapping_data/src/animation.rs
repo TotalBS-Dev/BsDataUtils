@@ -406,7 +406,7 @@ pub enum PointDefinitionKeyframes {
 }
 
 impl PointDefinition {
-    pub fn as_concrete_ref(&self) -> Option<PointDefinitionKeyframesRef<'_>> {
+    pub fn as_keyframes_ref(&self) -> Option<PointDefinitionKeyframesRef<'_>> {
         match self {
             Self::Reference(_) => None,
             Self::SinglePoint(p) => Some(PointDefinitionKeyframesRef::SinglePoint(p)),
@@ -414,7 +414,7 @@ impl PointDefinition {
         }
     }
 
-    pub fn into_concrete(self) -> Option<PointDefinitionKeyframes> {
+    pub fn into_keyframes(self) -> Option<PointDefinitionKeyframes> {
         match self {
             Self::Reference(_) => None,
             Self::SinglePoint(p) => Some(PointDefinitionKeyframes::SinglePoint(p)),
@@ -424,7 +424,7 @@ impl PointDefinition {
 }
 
 impl PointDefinitionKeyframes {
-    pub fn as_concrete_ref(&self) -> PointDefinitionKeyframesRef<'_> {
+    pub fn as_keyframes_ref(&self) -> PointDefinitionKeyframesRef<'_> {
         match self {
             Self::SinglePoint(p) => PointDefinitionKeyframesRef::SinglePoint(p),
             Self::Points(p) => PointDefinitionKeyframesRef::Points(p),
