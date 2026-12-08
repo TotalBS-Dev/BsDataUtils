@@ -1,12 +1,13 @@
 use glam::Vec3;
+use smallvec::SmallVec;
 
 pub struct BezierPath {
-    points: Vec<Vec3>,
+    points: SmallVec<[Vec3; 5]>,
 }
 
 impl BezierPath {
     /// Returns None if no points were given.
-    pub fn new(points: Vec<Vec3>) -> Option<Self> {
+    pub fn new(points: SmallVec<[Vec3; 5]>) -> Option<Self> {
         if points.is_empty() {
             None
         } else {

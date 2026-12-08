@@ -1,11 +1,12 @@
 pub mod timeline;
 
+use std::f32::consts::FRAC_PI_2;
 use crate::math::HitBox;
-use crate::spline::BezierCurve;
+use crate::spline::{BezierCurve, BezierPath};
 use crate::{ColorScheme, RuntimeData, HEAD_POS, SongTimeDelta, SongTimeInstant, NoteJumpTimings};
 use beatmap_core_proc::hex;
 use bs_mapping_data::easing::Easing;
-use bs_mapping_data::{Color, CutDirection};
+use bs_mapping_data::{ArcMidAnchorMode, Color, CutDirection};
 use glam::{Mat4, Quat, Vec2, Vec3, Vec3Swizzles, Vec4, FloatExt};
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
@@ -15,7 +16,7 @@ use tracks_rs::animation::tracks_holder::{TrackKey, TracksHolder};
 use tracks_rs::base_value::BaseValue;
 use tracks_rs::prelude::BaseProviderContext;
 use bs_mapping_data::custom_data::{OptVec2, OptVec3};
-use smallvec::SmallVec;
+use smallvec::{smallvec, SmallVec};
 use crate::beatmap::timeline::{ObjectId, PrecomputedGameObject, Timeline};
 use crate::paths::Now;
 
@@ -290,6 +291,13 @@ pub enum ObjectProperties {
         arrow_dissolve: f32,
     },
     Arc {
+        /// The BezierPath control points (excluding the implicit first Vec3::ZERO)
+        /// the arc's length in beats is equivalent to the last point's Z.
+        points: [Vec3; 4],
+        /// How far away from the player the arc should fade in.
+        fade_cutoff: f32,
+        /// The lane rotation relative to the head lane rotation.
+        tail_rotation_offset: Quat,
     }
 }
 
@@ -649,7 +657,7 @@ pub(crate) const PRE_ROLL_SECONDS: f32 = 1.0;
 pub(crate) const POST_ROLL_SECONDS: f32 = 1.0;
 pub(crate) const LOOK_FREEZE_DISTANCE: f32 = 1.25;
 
-pub trait GameObject<ObjectSource> {
+pub trait GameObject<S> {
     fn object_type(&self) -> ObjectType;
     fn properties(&self, lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties);
     fn beat(&self) -> f32;
@@ -697,7 +705,7 @@ pub trait GameObject<ObjectSource> {
     fn tracks(&self) -> &[TrackKey] {
         &[]
     }
-    fn upcast_chain_head(&self) -> Option<&ChainNote<ObjectSource>> {
+    fn upcast_chain_head(&self) -> Option<&ChainNote<S>> {
         None
     }
     fn editor_hitbox(&self, _beat_spacing: Option<f32>) -> HitBox {
@@ -1108,7 +1116,7 @@ impl Deref for ArcCustomData {
 }
 
 #[derive(Debug)]
-pub struct ColorNote<ObjectSource> {
+pub struct ColorNote<S> {
     pub spawn_orientation: Quat,
     pub beat: f32,
     pub color: NoteColor,
@@ -1122,11 +1130,11 @@ pub struct ColorNote<ObjectSource> {
 
     pub custom_data: NoteCustomData,
 
-    pub source: ObjectSource,
+    pub source: S,
 }
 
 #[derive(Debug)]
-pub struct BombNote<ObjectSource> {
+pub struct BombNote<S> {
     pub beat: f32,
     pub color: ObjectColor<Self>,
     pub grid_pos: Vec2,
@@ -1136,10 +1144,10 @@ pub struct BombNote<ObjectSource> {
 
     pub custom_data: BombCustomData,
 
-    pub source: ObjectSource,
+    pub source: S,
 }
 
-impl<ObjectSource> ColorableObject for BombNote<ObjectSource> {
+impl<S> ColorableObject for BombNote<S> {
     fn color(col: &ObjectColor<Self>, _cs: &ColorScheme) -> Vec4 {
         match col {
             ObjectColor::Default(_) => hex!(#333333),
@@ -1149,7 +1157,7 @@ impl<ObjectSource> ColorableObject for BombNote<ObjectSource> {
 }
 
 #[derive(Debug)]
-pub struct Obstacle<ObjectSource> {
+pub struct Obstacle<S> {
     pub beat: f32,
     pub color: ObjectColor<Self>,
     pub grid_pos: Vec2,
@@ -1162,10 +1170,10 @@ pub struct Obstacle<ObjectSource> {
     pub custom_data: ObstacleCustomData,
     pub noodle_logic: bool,
 
-    pub source: ObjectSource,
+    pub source: S,
 }
 
-impl<ObjectSource> ColorableObject for Obstacle<ObjectSource> {
+impl<S> ColorableObject for Obstacle<S> {
     fn color(col: &ObjectColor<Self>, cs: &ColorScheme) -> Vec4 {
         match col {
             ObjectColor::Default(_) => cs.obstacle,
@@ -1181,7 +1189,7 @@ pub struct ChainNoteLinkData {
 }
 
 #[derive(Debug)]
-pub struct ChainNote<ObjectSource> {
+pub struct ChainNote<S> {
     pub spawn_orientation: Quat,
     pub head_beat: f32,
     pub tail_beat: f32,
@@ -1198,11 +1206,11 @@ pub struct ChainNote<ObjectSource> {
 
     pub custom_data: ChainCustomData,
 
-    pub source: ObjectSource,
+    pub source: S,
 }
 
 #[derive(Debug)]
-pub struct ChainNoteLink<'c, ObjectSource> {
+pub struct ChainNoteLink<'c, S> {
     pub grid_pos: Vec2,
     pub beat: f32,
     pub orientation: Quat,
@@ -1214,29 +1222,32 @@ pub struct ChainNoteLink<'c, ObjectSource> {
 
     pub custom_data: &'c ChainCustomData,
 
-    pub _source: PhantomData<ObjectSource>,
+    pub _source: PhantomData<S>,
 }
 
 #[derive(Debug)]
-pub struct Arc<ObjectSource> {
+pub struct Arc<S> {
     pub head_beat: f32,
     pub tail_beat: f32,
     pub head_cut_direction: CutDirection,
     pub tail_cut_direction: CutDirection,
+    pub head_lane_rotation_deg: f32,
+    pub tail_lane_rotation_deg: f32,
     pub color: NoteColor,
     pub head_grid_pos: Vec2,
     pub tail_grid_pos: Vec2,
     pub head_magnitude: f32,
     pub tail_magnitude: f32,
+    pub mid_anchor_mode: ArcMidAnchorMode,
     pub has_head_note: bool,
     pub has_tail_note: bool,
 
     pub noodle_data: ArcCustomData,
 
-    pub source: ObjectSource,
+    pub source: S,
 }
 
-impl<ObjectSource> GameObject<ObjectSource> for ColorNote<ObjectSource> {
+impl<S> GameObject<S> for ColorNote<S> {
     fn object_type(&self) -> ObjectType {
         ObjectType::ColorNote
     }
@@ -1308,7 +1319,7 @@ impl<ObjectSource> GameObject<ObjectSource> for ColorNote<ObjectSource> {
     }
 }
 
-impl<ObjectSource> GameObject<ObjectSource> for BombNote<ObjectSource> {
+impl<S> GameObject<S> for BombNote<S> {
     fn object_type(&self) -> ObjectType {
         ObjectType::BombNote
     }
@@ -1360,7 +1371,7 @@ impl<ObjectSource> GameObject<ObjectSource> for BombNote<ObjectSource> {
     }
 }
 
-impl<ObjectSource> GameObject<ObjectSource> for Obstacle<ObjectSource> {
+impl<S> GameObject<S> for Obstacle<S> {
     fn object_type(&self) -> ObjectType {
         ObjectType::Obstacle
     }
@@ -1444,7 +1455,7 @@ impl<ObjectSource> GameObject<ObjectSource> for Obstacle<ObjectSource> {
 }
 
 
-impl<ObjectSource> GameObject<ObjectSource> for ChainNote<ObjectSource> {
+impl<S> GameObject<S> for ChainNote<S> {
     fn object_type(&self) -> ObjectType {
         ObjectType::ChainHead
     }
@@ -1512,7 +1523,7 @@ impl<ObjectSource> GameObject<ObjectSource> for ChainNote<ObjectSource> {
     fn tracks(&self) -> &[TrackKey] {
         &self.custom_data.tracks
     }
-    fn upcast_chain_head(&self) -> Option<&ChainNote<ObjectSource>> {
+    fn upcast_chain_head(&self) -> Option<&ChainNote<S>> {
         Some(self)
     }
     fn editor_hitbox(&self, _bs: Option<f32>) -> HitBox {
@@ -1520,8 +1531,8 @@ impl<ObjectSource> GameObject<ObjectSource> for ChainNote<ObjectSource> {
     }
 }
 
-pub struct ChainLinks<'c, ObjectSource> {
-    chain: &'c ChainNote<ObjectSource>,
+pub struct ChainLinks<'c, S> {
+    chain: &'c ChainNote<S>,
     spline: BezierCurve,
     head_pos: Vec3,
     gap: f32,
@@ -1530,8 +1541,8 @@ pub struct ChainLinks<'c, ObjectSource> {
     back: usize,
 }
 
-impl<'c, ObjectSource> Iterator for ChainLinks<'c, ObjectSource> {
-    type Item = ChainNoteLink<'c, ObjectSource>;
+impl<'c, S> Iterator for ChainLinks<'c, S> {
+    type Item = ChainNoteLink<'c, S>;
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.front >= self.back {
@@ -1552,11 +1563,11 @@ impl<'c, ObjectSource> Iterator for ChainLinks<'c, ObjectSource> {
         self.next()
     }
 }
-impl<ObjectSource> ExactSizeIterator for ChainLinks<'_, ObjectSource> {}
-impl<ObjectSource> core::iter::FusedIterator for ChainLinks<'_, ObjectSource> {}
+impl<S> ExactSizeIterator for ChainLinks<'_, S> {}
+impl<S> core::iter::FusedIterator for ChainLinks<'_, S> {}
 
-impl<ObjectSource> ChainNote<ObjectSource> {
-    pub fn links_iter(&self) -> ChainLinks<'_, ObjectSource> {
+impl<S> ChainNote<S> {
+    pub fn links_iter(&self) -> ChainLinks<'_, S> {
         let count = self.links.len();
 
         let head_pos = self.head_grid_pos.extend(0.);
@@ -1578,8 +1589,8 @@ impl<ObjectSource> ChainNote<ObjectSource> {
     }
 }
 
-impl<'a, ObjectSource> ChainLinks<'a, ObjectSource> {
-    fn make(&self, n: usize) -> ChainNoteLink<'a, ObjectSource> {
+impl<'a, S> ChainLinks<'a, S> {
+    fn make(&self, n: usize) -> ChainNoteLink<'a, S> {
         let c = self.chain;
         let data = &c.links[n];
         let i = n + 1; // sampled at 1..=count, never at the head itself
@@ -1603,7 +1614,7 @@ impl<'a, ObjectSource> ChainLinks<'a, ObjectSource> {
     }
 }
 
-impl<'c, ObjectSource> GameObject<ObjectSource> for ChainNoteLink<'c, ObjectSource> {
+impl<'c, S> GameObject<S> for ChainNoteLink<'c, S> {
     fn object_type(&self) -> ObjectType {
         ObjectType::ChainLink
     }
@@ -1673,14 +1684,18 @@ impl<'c, ObjectSource> GameObject<ObjectSource> for ChainNoteLink<'c, ObjectSour
     }
 }
 
-impl<ObjectSource> GameObject<ObjectSource> for Arc<ObjectSource> {
+impl<S> GameObject<S> for Arc<S> {
     fn object_type(&self) -> ObjectType {
         ObjectType::Arc
     }
     fn properties(&self, _lifetime: f32, rt: &RuntimeData) -> (Vec4, ObjectProperties) {
         let color = self.color.color(&rt.color_scheme);
 
-        (color, ObjectProperties::Arc {})
+        let points = self.control_points();
+        let fade_cutoff = self.custom_njs().unwrap_or(rt.njs);
+        let tail_rotation_offset = self.local_tail_lane_rotation();
+
+        (color, ObjectProperties::Arc { points, fade_cutoff, tail_rotation_offset, })
     }
     fn beat(&self) -> f32 {
         self.head_beat
@@ -1696,6 +1711,72 @@ impl<ObjectSource> GameObject<ObjectSource> for Arc<ObjectSource> {
 
     fn duration(&self) -> f32 {
         self.tail_beat - self.head_beat
+    }
+
+    fn lane_rotation(&self) -> Quat {
+        Quat::from_rotation_y(self.head_lane_rotation_deg.to_radians())
+    }
+}
+
+impl<S> Arc<S> {
+    fn cut_dir_vec(cd: CutDirection) -> Vec3 {
+        cd.to_quat() * Vec3::NEG_Y
+    }
+
+    fn local_tail_lane_rotation(&self) -> Quat {
+        Quat::from_rotation_y((self.tail_lane_rotation_deg - self.head_lane_rotation_deg).to_radians())
+    }
+
+    /// returns `[start_c, mid, end_c, end]`, (start is always Vec3::ZERO)
+    /// x/y are in grid space, z is in beat space
+    /// lane rotations aren't included and have to be applied manually
+    pub fn control_points(&self) -> [Vec3; 4] {
+        let end = self.tail_grid_pos.extend(self.tail_beat);
+        let hd = Self::cut_dir_vec(self.head_cut_direction);
+        let td = Self::cut_dir_vec(self.tail_cut_direction);
+
+        let start_c = hd * self.head_magnitude * 2.;
+        let end_c =  - td * end - td * self.tail_magnitude * 2.;
+
+        let inline = self.head_grid_pos == self.tail_grid_pos
+            && hd.dot(td).abs() > 0.999;
+
+        let radians = if inline {
+            match self.mid_anchor_mode {
+                ArcMidAnchorMode::Clockwise => -FRAC_PI_2,
+                ArcMidAnchorMode::CounterClockwise => FRAC_PI_2,
+                _ => 0.,
+            }
+        } else { 0. }; // FIXME: may need to invert.
+
+        let mid_dir = Quat::from_rotation_z(radians) * hd;
+        let mid = (start_c + end_c) * 0.5 + mid_dir * 1.2;
+
+        [start_c, mid, end_c, end]
+    }
+
+    pub fn path(&self) -> BezierPath {
+        let [sc, m, ec, e] = self.control_points();
+        BezierPath::new(smallvec![Vec3::ZERO, sc, m, ec, e]).unwrap()
+    }
+
+    /// Applies lane rotation to the arc's points,
+    /// points are rotated around the world origin
+    /// (assuming `head` is the arc's position in world space)
+    pub fn transform_points(head: Mat4, tail_lane_delta: Quat, points: [Vec3; 4]) -> [Vec3; 4] {
+        let [sc, m, ec, e] = points;
+
+        let full = tail_lane_delta;
+        let half = Quat::IDENTITY.slerp(full, 0.5);
+
+        let to_world = head;
+        let to_local = head.inverse();
+
+        let r_m  = to_local.transform_point3(half * to_world.transform_point3(m));
+        let r_ec = to_local.transform_point3(full * to_world.transform_point3(ec));
+        let r_e  = to_local.transform_point3(full * to_world.transform_point3(e));
+
+        [sc, r_m, r_ec, r_e]
     }
 
 }
