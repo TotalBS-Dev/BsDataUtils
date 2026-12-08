@@ -693,7 +693,7 @@ impl PointDef {
         }
         Ok(PointDef {
             values,
-            time: time.unwrap_or_default(),
+            time: time.ok_or("time not found")?,
             modifiers,
             easing,
             spline,
