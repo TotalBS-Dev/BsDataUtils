@@ -1239,8 +1239,6 @@ pub struct Arc<S> {
     pub head_magnitude: f32,
     pub tail_magnitude: f32,
     pub mid_anchor_mode: ArcMidAnchorMode,
-    pub has_head_note: bool,
-    pub has_tail_note: bool,
 
     pub noodle_data: ArcCustomData,
 
