@@ -1,7 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde::de::Error;
-use serde_json::value::RawValue;
-use crate::convert_int;
+use crate::{convert_int, parse};
 #[cfg(feature = "custom_data")]
 use crate::custom_v3::{BeatmapFileCustomDataV3, CustomArcDataV3, CustomBombDataV3, CustomChainDataV3, CustomNoteDataV3, CustomObstacleDataV3};
 use crate::easing::Easing;
@@ -229,18 +228,17 @@ pub enum BasicBeatmapEventV3 {
 
 impl<'de> Deserialize<'de> for BasicBeatmapEventV3 {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let raw = Box::<RawValue>::deserialize(d)?;
-        let s = raw.get();
-        match parse::<PeekV3, D::Error>(s)?.et {
-            Some(0..=4 | 6 | 7 | 10 | 11) => parse(s).map(Self::Light),
-            Some(5) => parse(s).map(Self::ColorBoost),
-            Some(8 | 9) => parse(s).map(Self::Ring),
-            Some(12 | 13) => parse(s).map(Self::RotatingLights),
-            Some(14 | 15) => parse(s).map(Self::SpawnRotation),
-            Some(16 | 17) => parse(s).map(Self::Hydraulics),
-            Some(18 | 19) => parse(s).map(Self::Gaga),
-            Some(100) => parse(s).map(Self::BPM),
-            u => Err(D::Error::custom(format!("invalid event type: {u:?}")))
+        let v = serde_json::Value::deserialize(d)?;
+        match parse::<PeekV3, D::Error>(&v)?.et {
+            Some(0..=4 | 6 | 7 | 10 | 11) => parse(&v).map(Self::Light),
+            Some(5) => parse(&v).map(Self::ColorBoost),
+            Some(8 | 9) => parse(&v).map(Self::Ring),
+            Some(12 | 13) => parse(&v).map(Self::RotatingLights),
+            Some(14 | 15) => parse(&v).map(Self::SpawnRotation),
+            Some(16 | 17) => parse(&v).map(Self::Hydraulics),
+            Some(18 | 19) => parse(&v).map(Self::Gaga),
+            Some(100) => parse(&v).map(Self::BPM),
+            u => Err(D::Error::custom(format!("invalid event type: {u:?}"))),
         }
     }
 }

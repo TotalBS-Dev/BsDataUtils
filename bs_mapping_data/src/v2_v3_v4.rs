@@ -100,10 +100,6 @@ pub enum ColorBoostValueV2 {
 }
 convert_int! { ColorBoostValueV2 : 0 | 1, defaults }
 
-pub(crate) fn parse<T: DeserializeOwned, E: serde::de::Error>(s: &str) -> Result<T, E> {
-    serde_json::from_str(s).map_err(E::custom)
-}
-
 #[derive(Deserialize)]
 pub(crate) struct PeekV2 {
     #[serde(rename = "_type")]

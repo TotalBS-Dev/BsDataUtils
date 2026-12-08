@@ -31,7 +31,7 @@ pub struct BeatmapFileCustomDataV3 {
     pub custom_events: Vec<CustomEventV3>,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 
 #[cfg(any(feature = "noodle", feature = "chroma", feature = "tracks"))]
@@ -144,7 +144,7 @@ pub struct CustomNoteDataV3 {
     pub link: Option<String>,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 
 impl CustomNoteDataV3 {
@@ -185,7 +185,7 @@ pub struct CustomBombDataV3 {
     pub disable_note_gravity: bool,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 impl CustomBombDataV3 {
     pub fn is_empty(&self) -> bool {
@@ -212,7 +212,7 @@ pub struct CustomObstacleDataV3 {
     pub size: OptVec3,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 impl CustomObstacleDataV3 {
     pub fn is_empty(&self) -> bool {
@@ -255,7 +255,7 @@ pub struct CustomChainDataV3 {
     pub tail_coordinates: OptVec2,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 impl CustomChainDataV3 {
     pub fn is_empty(&self) -> bool {
@@ -278,7 +278,7 @@ pub struct CustomArcDataV3 {
     pub base: CommonCustomDataV3,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 impl CustomArcDataV3 {
     pub fn is_empty(&self) -> bool {

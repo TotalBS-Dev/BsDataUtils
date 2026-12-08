@@ -10,7 +10,7 @@ pub struct BeatcraftEditorInfo {
     pub data_file: Option<String>,
 
     #[serde(flatten)]
-    catchall: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    catchall: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 
 #[cfg(feature = "beatmap")]

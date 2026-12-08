@@ -21,7 +21,7 @@ pub struct InfoCustomDataV2 {
     pub editors: Option<EditorInfoV2>,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }
 
 #[cfg_attr(feature = "debug", derive(Debug))]
@@ -132,5 +132,5 @@ pub struct DifficultyBeatmapCustomDataV2 {
     pub beatcraft_editor_data: Option<crate::beatcraft::BeatmapDifficultyCustomData>,
 
     #[serde(flatten)]
-    pub extra: Option<ahash::HashMap<String, Box<serde_json::value::RawValue>>>,
+    pub extra: Option<ahash::HashMap<String, serde_json::Value>>,
 }

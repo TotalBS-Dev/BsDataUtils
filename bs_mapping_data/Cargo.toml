@@ -50,7 +50,7 @@ bitflags = { version = "2.13.1", features = ["serde"] }
 glam = { version = "0.34.3", features = ["serde"] }
 num-traits = "0.2.19"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 fast-serde-flatten = { git = "https://github.com/westbot657/fast-serde-flatten", rev = "e20595e", features = ["serde_json"] }
 thiserror = "2"
 ahash = "0.8.12"

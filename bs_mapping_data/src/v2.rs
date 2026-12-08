@@ -1,10 +1,9 @@
 use num_traits::Zero;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde::de::Error;
-use serde_json::value::RawValue;
 #[cfg(feature = "custom_data")]
 use crate::custom_v2::{CustomArcDataV2, CustomBombDataV2, CustomNoteDataV2, CustomObstacleDataV2, BeatmapFileCustomDataV2};
-use super::convert_int;
+use super::{convert_int, parse};
 use super::{
     ArcMidAnchorMode, Color, CutDirection, Sentinel, SpawnRotationAngle, SpawnRotationExecutionTime,
 };
@@ -167,11 +166,10 @@ pub enum V2Note {
 }
 impl<'de> Deserialize<'de> for V2Note {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let raw = Box::<RawValue>::deserialize(d)?;
-        let s = raw.get();
-        match parse::<PeekV2, D::Error>(s)?.t {
-            Some(3) => parse(s).map(V2Note::Bomb),
-            _ => parse(s).map(V2Note::Note),
+        let v = serde_json::Value::deserialize(d)?;
+        match parse::<PeekV2, D::Error>(&v)?.t {
+            Some(3) => parse(&v).map(V2Note::Bomb),
+            _ => parse(&v).map(V2Note::Note),
         }
     }
 }
@@ -192,18 +190,17 @@ pub enum V2Event {
 
 impl<'de> Deserialize<'de> for V2Event {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let raw = Box::<RawValue>::deserialize(d)?;
-        let s = raw.get();
-        match parse::<PeekV2, D::Error>(s)?.t {
-            Some(0..=4 | 6 | 7 | 10 | 11) => parse(s).map(V2Event::Light),
-            Some(5) => parse(s).map(V2Event::ColorBoost),
-            Some(8 | 9) => parse(s).map(V2Event::Ring),
-            Some(12 | 13) => parse(s).map(V2Event::RotatingLights),
-            Some(14 | 15) => parse(s).map(V2Event::SpawnRotation),
-            Some(16 | 17) => parse(s).map(V2Event::Hydraulics),
-            Some(18 | 19) => parse(s).map(V2Event::Gaga),
-            Some(100) => parse(s).map(V2Event::BPM),
-            u => Err(D::Error::custom(format!("invalid event type: {u:?}")))
+        let v = serde_json::Value::deserialize(d)?;
+        match parse::<PeekV2, D::Error>(&v)?.t {
+            Some(0..=4 | 6 | 7 | 10 | 11) => parse(&v).map(V2Event::Light),
+            Some(5) => parse(&v).map(V2Event::ColorBoost),
+            Some(8 | 9) => parse(&v).map(V2Event::Ring),
+            Some(12 | 13) => parse(&v).map(V2Event::RotatingLights),
+            Some(14 | 15) => parse(&v).map(V2Event::SpawnRotation),
+            Some(16 | 17) => parse(&v).map(V2Event::Hydraulics),
+            Some(18 | 19) => parse(&v).map(V2Event::Gaga),
+            Some(100) => parse(&v).map(V2Event::BPM),
+            u => Err(D::Error::custom(format!("invalid event type: {u:?}"))),
         }
     }
 }
