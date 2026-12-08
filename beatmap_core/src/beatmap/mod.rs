@@ -1105,17 +1105,6 @@ impl Deref for ChainCustomData {
 }
 
 #[derive(Debug)]
-pub struct ArcCustomData {
-    pub base: CustomData,
-}
-impl Deref for ArcCustomData {
-    type Target = CustomData;
-    fn deref(&self) -> &Self::Target {
-        &self.base
-    }
-}
-
-#[derive(Debug)]
 pub struct ColorNote<S> {
     pub spawn_orientation: Quat,
     pub beat: f32,
@@ -1239,8 +1228,6 @@ pub struct Arc<S> {
     pub head_magnitude: f32,
     pub tail_magnitude: f32,
     pub mid_anchor_mode: ArcMidAnchorMode,
-
-    pub noodle_data: ArcCustomData,
 
     pub source: S,
 }
