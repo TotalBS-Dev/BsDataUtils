@@ -1,4 +1,5 @@
 use std::array;
+use std::borrow::Cow;
 use std::collections::hash_map;
 use std::fmt::Formatter;
 use std::ops::{Add, Div, Mul, Sub};
@@ -528,7 +529,7 @@ impl<'s> TryFrom<RawPointDefValue<'s>> for ModifierOperation {
     type Error = ();
     fn try_from(value: RawPointDefValue<'s>) -> Result<Self, Self::Error> {
         match value {
-            RawPointDefValue::String(s) => Self::from_str(s),
+            RawPointDefValue::String(s) => Self::from_str(&s),
             _ => Err(())
         }
     }
@@ -594,7 +595,7 @@ impl<'s> TryFrom<Vec<RawPointDefValue<'s>>> for ModifierValue {
 type Rv<'v> = RawPointDefValue<'v>;
 
 enum RawPointDefValue<'s> {
-    String(&'s str),
+    String(Cow<'s, str>),
     F32(f32),
     Array(Vec<Self>),
 }
@@ -610,7 +611,8 @@ impl<'de> Deserialize<'de> for RawPointDefValue<'de> {
             fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
             fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
             fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> { Ok(Rv::F32(v as f32)) }
-            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> { Ok(Rv::String(v)) }
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> { Ok(Rv::String(Cow::Owned(v.to_string()))) }
+            fn visit_borrowed_str<E>(self, v: &'de str) -> Result<Self::Value, E> { Ok(Rv::String(Cow::Borrowed(v))) }
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
                 let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(4));
                 while let Some(v) = seq.next_element()? {
@@ -662,10 +664,10 @@ impl PointDef {
             match (lag, next) {
                 (Rv::F32(t), Some(Rv::String(_) | Rv::Array(_)) | None) => *time = Some(t),
                 (Rv::String(flag), _) if flag.starts_with("ease") => {
-                    *easing = Some(NoodleEasing::from_str(flag).map_err(|e| e.to_string())?);
+                    *easing = Some(NoodleEasing::from_str(&flag).map_err(|e| e.to_string())?);
                 }
                 (Rv::String(flag), _) if flag.starts_with("spline") => {
-                    *spline = Some(Spline::from_str(flag).map_err(|e| e.to_string())?);
+                    *spline = Some(Spline::from_str(&flag).map_err(|e| e.to_string())?);
                 }
                 (Rv::F32(f), _) => values.push(PointValue::F32(f)),
                 (Rv::String(s), _) if s.starts_with("base") => {
@@ -674,7 +676,7 @@ impl PointDef {
                 (Rv::Array(a), _) => modifiers.push(
                     a.try_into().map_err(|_| "failed to parse modifier".to_string())?,
                 ),
-                (Rv::String(s), _) => flags.push(PointFlag::from_str(s).unwrap()),
+                (Rv::String(s), _) => flags.push(PointFlag::from_str(&s).unwrap()),
             }
             Ok(())
         }
