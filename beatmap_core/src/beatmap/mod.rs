@@ -452,6 +452,36 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
 
     }
 
+    fn make_arc_descriptor<'s>(
+        rt: &'s RuntimeData,
+        wp: Mat4,
+        am: AnimationMode,
+        now: Now,
+        id: ObjectId,
+        obj: &'s mut O::Obj<Arc<S>, S>,
+    ) -> Option<ObjectDescriptor> {
+        let (arc, precomp) = O::obj(obj);
+        let mut desc = Self::make_descriptor_inner(rt, wp, am, now, id, arc, precomp)?;
+        let arc: &Arc<S> = &*arc;
+
+        let ObjectProperties::Arc { points, .. } = &mut desc.properties else {
+            unreachable!();
+        };
+
+        match am {
+            AnimationMode::Linear { beat_spacing, .. } => points.iter_mut().for_each(|v| v.z *= beat_spacing),
+            AnimationMode::Complex => {
+                let njs = arc.custom_njs().unwrap_or(rt.njs);
+                let length = (rt.beat_to_seconds(arc.tail_beat) - rt.beat_to_seconds(arc.head_beat)) * njs;
+                points[1].z = length / 2.;
+                points[2].z = length;
+                points[3].z = length;
+            }
+        };
+
+        Some(desc)
+    }
+
     /// Returns objects in order of:
     /// `[color-notes..., bombs..., obstacles..., <chain-head, chain-links...>..., arcs...]`
     /// chain notes are ordered so that the head is
@@ -490,7 +520,7 @@ impl<S, O: ObjWrapper> BeatmapController<S, O> {
 
         let arcs = self.arcs
             .window_mut(range)
-            .filter_map(move |(i, o)| Self::make_descriptor(rt, wp, am, now, i, o));
+            .filter_map(move |(i, o)| Self::make_arc_descriptor(rt, wp, am, now, i, o));
 
         notes.chain(bombs).chain(obstacles).chain(chains).chain(arcs)
     }
