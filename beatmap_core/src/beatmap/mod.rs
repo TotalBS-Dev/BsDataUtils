@@ -1735,7 +1735,11 @@ impl<S> GameObject<S> for Arc<S> {
 
 impl<S> Arc<S> {
     fn cut_dir_vec(cd: CutDirection) -> Vec3 {
-        cd.to_quat() * Vec3::NEG_Y
+        let mut q = cd.to_quat();
+        if cfg!(feature = "beatcraft_worldspace") {
+            q = Quat::from_xyzw(-q.x, q.y, q.z, -q.w);
+        }
+        q * Vec3::NEG_Y
     }
 
     pub fn local_tail_lane_rotation(&self) -> Quat {
@@ -1746,12 +1750,15 @@ impl<S> Arc<S> {
     /// x/y are in grid space, z is in beat space
     /// lane rotations aren't included and have to be applied manually
     pub fn control_points(&self) -> [Vec3; 4] {
-        let end = self.tail_grid_pos.extend(self.tail_beat);
+        let mut end = ((self.tail_grid_pos - self.head_grid_pos) * 0.6).extend(self.tail_beat - self.head_beat);
+        if cfg!(feature = "beatcraft_worldspace") {
+            end.x = -end.x;
+        }
         let hd = Self::cut_dir_vec(self.head_cut_direction);
         let td = Self::cut_dir_vec(self.tail_cut_direction);
 
         let start_c = hd * self.head_magnitude * 2.;
-        let end_c =  - td * end - td * self.tail_magnitude * 2.;
+        let end_c = end - td * end - td * self.tail_magnitude * 2.;
 
         let inline = self.head_grid_pos == self.tail_grid_pos
             && hd.dot(td).abs() > 0.999;
