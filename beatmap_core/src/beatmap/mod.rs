@@ -1708,7 +1708,7 @@ impl<S> Arc<S> {
         cd.to_quat() * Vec3::NEG_Y
     }
 
-    fn local_tail_lane_rotation(&self) -> Quat {
+    pub fn local_tail_lane_rotation(&self) -> Quat {
         Quat::from_rotation_y((self.tail_lane_rotation_deg - self.head_lane_rotation_deg).to_radians())
     }
 
