@@ -46,17 +46,18 @@ v4 = []
 debug = []
 
 [dependencies]
-bitflags = { version = "2.13.1", features = ["serde"] }
-glam = { version = "0.34.3", features = ["serde"] }
-num-traits = "0.2.19"
+bitflags = { version = "2", features = ["serde"] }
+glam = { version = "0.34", features = ["serde"] }
+num-traits = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-fast-serde-flatten = { git = "https://github.com/westbot657/fast-serde-flatten", rev = "e20595e", features = ["serde_json"] }
+fast-serde-flatten = { git = "https://github.com/westbot657/fast-serde-flatten", features = ["serde_json"] }
 thiserror = "2"
 ahash = "0.8.12"
 smallvec = { version = "1.16", features = ["serde", "const_generics"] }
 
 [dev-dependencies]
+# pinned to 0.5.1 since pprof only works up to that version.
 criterion = { version = "0.5.1", features = ["html_reports"] }
 pprof = { version = "0.15", features = ["criterion", "flamegraph"] }
 
