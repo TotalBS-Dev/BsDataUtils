@@ -731,7 +731,12 @@ impl PartialEq<MapDifficulty> for &str {
 }
 
 impl MapVersion {
-    pub fn classifier(&self) -> VersionClass {
+    /// Returns the integer representation of the version
+    pub fn as_u8(self) -> u8 {
+        self.classifier().as_u8()
+    }
+
+    pub fn classifier(self) -> VersionClass {
         match self {
             MapVersion::V2_0_0
             | MapVersion::V2_1_0
@@ -762,12 +767,30 @@ impl PartialEq<MapVersion> for VersionClass {
 }
 
 impl InfoVersion {
-    pub fn classifier(&self) -> VersionClass {
+    /// Returns the integer representation of the version
+    pub fn as_u8(self) -> u8 {
+        self.classifier().as_u8()
+    }
+
+    pub fn classifier(self) -> VersionClass {
         match self {
             InfoVersion::V2_0_0
             | InfoVersion::V2_1_0 => VersionClass::V2,
             InfoVersion::V4_0_0
             | InfoVersion::V4_0_1 => VersionClass::V4,
+        }
+    }
+}
+
+impl LightshowVersion {
+    /// Returns the integer representation of the version
+    pub fn as_u8(self) -> u8 {
+        self.classifier().as_u8()
+    }
+
+    pub fn classifier(self) -> VersionClass {
+        match self {
+            Self::V4_0_0 => VersionClass::V4,
         }
     }
 }
@@ -784,19 +807,28 @@ impl PartialEq<InfoVersion> for VersionClass {
 }
 
 impl VersionClass {
-    pub fn as_map_version(&self) -> MapVersion {
+    /// Returns the integer representation of the version
+    pub fn as_u8(self) -> u8 {
         match self {
-            VersionClass::V2 => MapVersion::V2_6_0,
-            VersionClass::V3 => MapVersion::V3_3_0,
-            VersionClass::V4 => MapVersion::V4_1_0,
+            Self::V2 => 2,
+            Self::V3 => 3,
+            Self::V4 => 4,
         }
     }
 
-    pub fn as_info_version(&self) -> InfoVersion {
+    pub fn as_map_version(self) -> MapVersion {
         match self {
-            VersionClass::V2 => InfoVersion::V2_1_0,
-            VersionClass::V3 => InfoVersion::V2_1_0,
-            VersionClass::V4 => InfoVersion::V4_0_1,
+            Self::V2 => MapVersion::V2_6_0,
+            Self::V3 => MapVersion::V3_3_0,
+            Self::V4 => MapVersion::V4_1_0,
+        }
+    }
+
+    pub fn as_info_version(self) -> InfoVersion {
+        match self {
+            Self::V2 => InfoVersion::V2_1_0,
+            Self::V3 => InfoVersion::V2_1_0,
+            Self::V4 => InfoVersion::V4_0_1,
         }
     }
 }
