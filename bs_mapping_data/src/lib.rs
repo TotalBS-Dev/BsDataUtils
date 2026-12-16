@@ -135,27 +135,13 @@ pub enum MapCharacteristic {
     Degree90,
     Legacy,
 
-    Lightshow,
     Lawless,
+    Lightshow,
 
     #[serde(untagged)]
     Unknown(String),
 }
 
-impl MapCharacteristic {
-    pub fn iter_known() -> impl IntoIterator<Item = Self> {
-        [
-            Self::Standard,
-            Self::NoArrows,
-            Self::OneSaber,
-            Self::Degree360,
-            Self::Degree90,
-            Self::Legacy,
-            Self::Lawless,
-            Self::Lightshow,
-        ].into_iter()
-    }
-}
 
 #[cfg_attr(feature = "debug", derive(Debug))]
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -170,17 +156,6 @@ pub enum MapDifficulty {
     Unknown(String),
 }
 
-impl MapDifficulty {
-    pub fn iter_known() -> impl IntoIterator<Item = Self> {
-        [
-            Self::Easy,
-            Self::Normal,
-            Self::Hard,
-            Self::Expert,
-            Self::ExpertPlus,
-        ].into_iter()
-    }
-}
 
 macro_rules! environment_enum {
     (
@@ -656,6 +631,32 @@ pub struct BpmRegions(Vec<BpmRegion>);
 // Implementations
 
 impl MapCharacteristic {
+    pub fn sort_order(&self) -> u8 {
+        match self {
+            Self::Standard => 0,
+            Self::NoArrows => 1,
+            Self::OneSaber => 2,
+            Self::Degree360 => 3,
+            Self::Degree90 => 4,
+            Self::Legacy => 5,
+            Self::Lawless => 6,
+            Self::Lightshow => 7,
+            Self::Unknown(_) => 8,
+        }
+    }
+    pub fn iter_known() -> impl IntoIterator<Item = Self> {
+        [
+            Self::Standard,
+            Self::NoArrows,
+            Self::OneSaber,
+            Self::Degree360,
+            Self::Degree90,
+            Self::Legacy,
+            Self::Lawless,
+            Self::Lightshow,
+        ].into_iter()
+    }
+
     pub fn display_name(&self) -> &str {
         match self {
             MapCharacteristic::Standard => "Standard",
@@ -699,6 +700,18 @@ impl MapDifficulty {
             Self::ExpertPlus => Some(9),
             Self::Unknown(_) => None,
         }
+    }
+    pub fn sort_order(&self) -> u8 {
+        self.rank().unwrap_or(11)
+    }
+    pub fn iter_known() -> impl IntoIterator<Item = Self> {
+        [
+            Self::Easy,
+            Self::Normal,
+            Self::Hard,
+            Self::Expert,
+            Self::ExpertPlus,
+        ].into_iter()
     }
     pub fn display_name(&self) -> &str {
         match self {
