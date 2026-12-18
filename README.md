@@ -44,5 +44,10 @@ to be handled manually by the library user. The obstacle origin at the front
 bottom of the wall, and exactly halfway across on the X axis.
 
 
+# Licenses
 
+`beatmap-core` is licensed under the [LGPL-3.0 or later](LICENSE)
+`bs-mapping-data` is licensed under the [MIT license](LICENSE.MIT)
+
+`tracks-rs` is licensed under the [LGPL-3.0 license](LICENSE)
 

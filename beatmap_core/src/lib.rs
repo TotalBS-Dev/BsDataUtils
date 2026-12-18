@@ -10,7 +10,7 @@ use std::ops::{Deref, DerefMut};
 use beatmap_core_proc::hex;
 use bs_mapping_data::SampleBasedBpmRegions;
 use glam::{Vec3, Vec4, UVec4, Mat4};
-use tracks_rs::prelude::*;
+use tracks_rs::prelude::BaseProviderContext;
 
 use tracks_rs::animation::timeline_coroutine_manager::TimelineCoroutineManager;
 use tracks_rs::animation::tracks_holder::{TrackKey, TracksHolder};
@@ -334,7 +334,7 @@ impl RuntimeData {
         }
     }
 
-    fn beat_to_sample(&self, beat: f64) -> usize {
+    pub fn beat_to_sample(&self, beat: f64) -> usize {
         self.bpm_regions.beat_to_sample(beat).unwrap_or_else(|| {
             (beat * 60. / self.bpm as f64 * self.sample_rate as f64).max(0.) as usize
         })

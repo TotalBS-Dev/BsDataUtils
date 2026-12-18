@@ -3,6 +3,8 @@ name = "beatmap-core"
 version = "0.1.0"
 edition = "2024"
 resolver = "3"
+repository = "https://github.com/TotalBS-Dev/BsDataUtils"
+description = "Animation system that attempts to match vanilla Beat Saber behavior"
 license = "LGPL-3.0-or-later"
 
 [features]

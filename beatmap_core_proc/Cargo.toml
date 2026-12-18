@@ -2,6 +2,8 @@
 name = "beatmap_core_proc"
 version = "0.1.0"
 edition = "2024"
+repository = "https://github.com/TotalBS-Dev/BsDataUtils"
+license = "LGPL-3.0-or-later"
 
 [lib]
 proc-macro = true

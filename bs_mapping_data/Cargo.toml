@@ -3,6 +3,7 @@ name = "bs-mapping-data"
 version = "0.1.0"
 edition = "2024"
 description = "Beat Saber data formats defined as structs"
+repository = "https://github.com/TotalBS-Dev/BsDataUtils"
 authors = ["Westbot"]
 readme = "README.md"
 license = "MIT"
