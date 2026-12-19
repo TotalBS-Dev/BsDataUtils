@@ -260,7 +260,7 @@ impl CustomArcDataV2 {
     }
 }
 
-#[cfg(all(feature = "tracks"))]
+#[cfg(feature = "tracks")]
 mod deref_impls {
     use super::*;
     impl Deref for CustomNoteDataV2 {

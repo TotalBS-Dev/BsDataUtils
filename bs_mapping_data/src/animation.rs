@@ -74,6 +74,7 @@ impl CustomEvent {
     /// Returns the known event type, if the event is an unknown type, then
     /// return None
     pub fn event_type(&self) -> Option<EventType> {
+        #[allow(unreachable_patterns)]
         match self {
             #[cfg(feature = "v2")]
             Self::V2(v2) => v2.event_type(),
@@ -87,6 +88,7 @@ impl CustomEvent {
         match self.event_type() {
             Some(t) => Some(MaybeInvalidEventType::Valid(t)),
             None => {
+                #[allow(unreachable_patterns)]
                 match self {
                     #[cfg(feature = "v2")]
                     Self::V2(crate::animation_v2::CustomEventV2 { event: crate::animation_v2::CustomEventDataV2::Unknown(v), .. }) => {
@@ -183,6 +185,7 @@ impl<'a> Iterator for PropertyIter<'a> {
     type Item = (&'a str, &'a PointDefinition);
 
     fn next(&mut self) -> Option<Self::Item> {
+        #[allow(unreachable_patterns)]
         match self {
             #[cfg(feature = "v2")]
             Self::V2(v2) => v2.next(),

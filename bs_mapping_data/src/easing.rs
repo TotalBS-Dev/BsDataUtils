@@ -266,6 +266,7 @@ easing! {NoodleEasing, x
 
 }
 
+#[allow(clippy::derivable_impls)]
 impl Default for Easing {
     fn default() -> Self {
         Self::EaseLinear
@@ -289,6 +290,7 @@ impl Easing {
 
 }
 
+#[allow(clippy::derivable_impls)]
 impl Default for NoodleEasing {
     fn default() -> Self {
         Self::EaseLinear

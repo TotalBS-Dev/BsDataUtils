@@ -969,7 +969,7 @@ impl SampleBasedBpmRegion {
 
 impl SampleBasedBpmRegions {
     pub fn from_regions(mut regions: Vec<SampleBasedBpmRegion>) -> Self {
-        regions.sort_by(|a, b| a.start_sample.cmp(&b.start_sample));
+        regions.sort_by_key(|a| a.start_sample);
         Self(regions)
     }
 
