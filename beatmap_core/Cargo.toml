@@ -9,7 +9,7 @@ license = "LGPL-3.0-or-later"
 
 [features]
 default = ["tracing", "beatcraft_worldspace"]
-tracing = ["dep:tracing", "dep:tracing-subscriber"]
+tracing = ["dep:tracing"]
 beatcraft_worldspace = []
 
 [dependencies]
