@@ -1,0 +1,17 @@
+[package]
+name = "beatsaver-api"
+version = "0.1.0"
+edition = "2024"
+
+
+[dependencies]
+schema-gen = { path = "../schema_gen" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1" }
+serde_repr = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.13.5", features = ["query", "json"] }
+ureq = { version = "3.6.0", features = ["json"] }
+thiserror = "2"
+zip = "9.10"
+

@@ -3,6 +3,9 @@ members = [
     "bs_mapping_data",
     "beatmap_core_proc",
     "beatmap_core",
+    "schema_gen",
+    "schema_gen_proc",
+    "beatsaver_api",
 ]
 resolver = "3"
 

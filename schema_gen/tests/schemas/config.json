@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Config",
+  "description": "Top-level configuration",
+  "type": "object",
+  "required": ["name", "primary", "level"],
+  "properties": {
+    "name": { "type": "string", "description": "Display name" },
+    "primary": { "$ref": "#/$defs/Server" },
+    "backup": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Server" }] },
+    "mirrors": { "type": "array", "items": { "$ref": "#/$defs/Server" } },
+    "level": { "$ref": "#/$defs/Level" },
+    "mode": { "enum": ["fast", "slow-and-steady"] },
+    "retries": { "type": "integer", "default": 3, "minimum": 0 },
+    "labels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "shape": { "$ref": "#/$defs/Shape" },
+    "event": { "$ref": "#/$defs/Event" },
+    "id": { "$ref": "#/$defs/Id" },
+    "tree": { "$ref": "#/$defs/Node" },
+    "request_id": { "type": "string", "format": "uuid" },
+    "maxItems": { "type": "integer" },
+    "limits": {
+      "type": "object",
+      "required": ["cpu"],
+      "properties": { "cpu": { "type": "number" }, "mem": { "type": "integer" } }
+    },
+    "backup_limits": {
+      "type": "object",
+      "required": ["cpu"],
+      "properties": { "cpu": { "type": "number" }, "mem": { "type": "integer" } }
+    }
+  },
+  "$defs": {
+    "Server": {
+      "type": "object",
+      "description": "A server",
+      "required": ["host", "port"],
+      "additionalProperties": false,
+      "properties": {
+        "host": { "type": "string", "description": "Hostname or IP" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+    "Level": {
+      "description": "Log level",
+      "enum": [0, 1, 2, 10],
+      "x-enum-varnames": ["Debug", "Info", "Warn", "Error"]
+    },
+    "Shape": {
+      "oneOf": [
+        { "type": "object", "required": ["type"], "properties": { "type": { "const": "empty" } } },
+        {
+          "type": "object",
+          "required": ["type", "data"],
+          "properties": { "type": { "const": "circle" }, "data": { "$ref": "#/$defs/Circle" } }
+        },
+        {
+          "type": "object",
+          "required": ["type", "data"],
+          "properties": { "type": { "const": "label" }, "data": { "type": "string" } }
+        }
+      ]
+    },
+    "Circle": {
+      "type": "object",
+      "required": ["radius"],
+      "properties": { "radius": { "type": "number" } }
+    },
+    "Event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "x", "y"],
+          "properties": { "kind": { "const": "click" }, "x": { "type": "integer" }, "y": { "type": "integer" } }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "key"],
+          "properties": { "kind": { "const": "key" }, "key": { "type": "string" }, "shift": { "type": "boolean" } }
+        },
+        { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "quit" } } }
+      ]
+    },
+    "Id": {
+      "anyOf": [
+        { "type": "integer" },
+        { "type": "string" },
+        {
+          "title": "Pair",
+          "type": "object",
+          "required": ["ns", "id"],
+          "properties": { "ns": { "type": "string" }, "id": { "type": "integer" } }
+        }
+      ]
+    },
+    "Node": {
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": { "type": "integer" },
+        "left": { "$ref": "#/$defs/Node" },
+        "right": { "$ref": "#/$defs/Node" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/Node" } }
+      }
+    }
+  }
+}
