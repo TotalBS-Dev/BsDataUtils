@@ -1,7 +1,7 @@
 use ureq::Body;
 use ureq::http::Response;
 use schema_gen::HTTPRequest;
-use crate::{get, BeatSaverAPI};
+use crate::{get, BeatSaverAPI, WriteError};
 
 #[derive(thiserror::Error, Debug)]
 pub enum RequestError {
@@ -17,6 +17,17 @@ pub enum DownloadError {
     Request(RequestError),
     #[error(transparent)]
     Zip(#[from] zip::result::ZipError),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+impl From<WriteError> for DownloadError {
+    fn from(value: WriteError) -> Self {
+        match value {
+            WriteError::IoError(io) => Self::Io(io),
+            WriteError::ZipError(zip) => Self::Zip(zip),
+        }
+    }
 }
 
 impl<T: Into<RequestError>> From<T> for DownloadError {
@@ -65,15 +76,15 @@ impl BeatSaverAPI {
 }
 
 pub trait BlockingAPI {
-    fn download_from_id(&self, id: String) -> Result<Vec<u8>, DownloadError>;
+    fn download_from_id(&self, id: impl ToString) -> Result<Vec<u8>, DownloadError>;
 }
 
 impl BlockingAPI for BeatSaverAPI {
     /// Downloads and returns the zip file bytes.
     /// for convenience, you can then pass this to
     /// `BeatSaberAPI::write_zip` or `BeatSaberAPI::extract_zip`
-    fn download_from_id(&self, id: String) -> Result<Vec<u8>, DownloadError> {
-        let req = get::MapsId { id };
+    fn download_from_id(&self, id: impl ToString) -> Result<Vec<u8>, DownloadError> {
+        let req = get::MapsId { id: id.to_string() };
         let map_detail = self.make_request(&req, None)?;
 
         let mut versions = map_detail.versions.unwrap();
@@ -86,7 +97,7 @@ impl BlockingAPI for BeatSaverAPI {
         let zip_data = resp
             .body_mut()
             .with_config()
-            .limit(15 * 1024) // beatsaver limit is 15MB
+            .limit(15 * 1024 * 1024) // beatsaver limit is 15MB
             .read_to_vec()?;
 
 
