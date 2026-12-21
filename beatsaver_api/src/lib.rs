@@ -2,8 +2,11 @@ pub mod blocking;
 pub mod r#async;
 
 use std::borrow::Cow;
+use std::fmt::Formatter;
 use std::io::Cursor;
 use std::path::Path;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::de::{Error, Visitor};
 use schema_gen::prelude::*;
 
 swagger! {
@@ -62,5 +65,54 @@ impl Default for BeatSaverAPI {
     }
 }
 
+
+impl Serialize for BeatSaverAPI {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.endpoint.get_endpoint())
+    }
+}
+
+struct APIStringVisitor;
+
+impl<'de> Deserialize<'de> for BeatSaverAPI {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(Self { endpoint: RequestEndpoint { endpoint: deserializer.deserialize_string(APIStringVisitor)? }})
+    }
+}
+
+impl<'de> Visitor<'de> for APIStringVisitor {
+    type Value = Cow<'static, str>;
+    fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
+        write!(formatter, "a url string")
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(if v == "https://api.beatsaver.com" {
+            Cow::Borrowed("https://api.beatsaver.com")
+        } else {
+            Cow::Owned(v.to_string())
+        })
+    }
+
+    fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(if v == "https://api.beatsaver.com" {
+            Cow::Borrowed("https://api.beatsaver.com")
+        } else {
+            Cow::Owned(v)
+        })
+    }
+}
 
 

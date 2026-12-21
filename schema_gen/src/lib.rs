@@ -47,7 +47,7 @@ fn percent_encode(s: &str) -> String {
 }
 
 pub struct RequestEndpoint {
-    endpoint: Cow<'static, str>,
+    pub endpoint: Cow<'static, str>,
 }
 
 impl RequestEndpoint {
@@ -65,6 +65,10 @@ impl RequestEndpoint {
 
     pub fn format_request(&self, request: &impl HTTPRequest) -> String {
         format!("{}{}", self.endpoint, request.format_path())
+    }
+    
+    pub fn get_endpoint(&self) -> &str {
+        &self.endpoint
     }
 }
 
