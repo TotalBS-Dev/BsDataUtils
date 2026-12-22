@@ -46,6 +46,7 @@ fn percent_encode(s: &str) -> String {
     out
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RequestEndpoint {
     pub endpoint: Cow<'static, str>,
 }
