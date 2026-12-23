@@ -3,6 +3,11 @@ name = "beatsaver-api"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = ["blocking", "async"]
+blocking = ["dep:ureq"]
+async = ["dep:reqwest"]
+
 
 [dependencies]
 schema-gen = { path = "../schema_gen" }
@@ -10,8 +15,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1" }
 serde_repr = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
-reqwest = { version = "0.13.5", features = ["query", "json"] }
-ureq = { version = "3.6.0", features = ["json"] }
+reqwest = { version = "0.13.5", features = ["query", "json"], optional = true }
+ureq = { version = "3.6.0", features = ["json"], optional = true }
 thiserror = "2"
 zip = "9.10"
 
