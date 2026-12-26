@@ -3,6 +3,7 @@ name = "schema-gen-proc"
 version = "0.1.0"
 edition = "2024"
 description = "Generate serde types from a JSON Schema at compile time"
+license = "MIT"
 
 [lib]
 proc-macro = true
